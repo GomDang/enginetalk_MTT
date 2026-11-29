@@ -370,6 +370,15 @@ canvas{display:block;width:100%;border:1px solid var(--line);border-radius:12px;
 #v-home .hdr .eq b{white-space:nowrap}
 .dside{white-space:nowrap}
 .dro-v span:first-child{font-size:42px}
+/* 데이터 추가하기 (v0.9.13) */
+.imp{margin-top:14px}
+.imp-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.imp-h b{font-family:var(--lat);font-size:18px;letter-spacing:.3px;word-break:break-all}
+.imp .st{font-size:15px;color:var(--soft);margin-top:4px}.imp .st.warn{color:var(--warn)}
+.imp .imp-x{width:auto;height:44px;padding:0 16px;font-size:15px;border-radius:22px;flex:none}
+.imp .fld{margin-top:16px}
+input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:19px;color:var(--fg);outline:none;color-scheme:dark}
+.imptips{margin:18px 0 0;padding-left:20px;font-size:15px;color:var(--soft);line-height:1.6}
 </style>
 </head>
 <body>
@@ -405,7 +414,7 @@ canvas{display:block;width:100%;border:1px solid var(--line);border-radius:12px;
     <button data-go="learn"><i>05</i>엔진 학습 상태<em>›</em></button>
     <button data-go="help"><i>06</i>도움말 · 녹음 요령<em>›</em></button>
   </div>
-  <p class="hint" style="margin-top:20px">EngineTALK v0.9.12 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
+  <p class="hint" style="margin-top:20px">EngineTALK v0.9.13 · 데이터 추가하기 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
 </section>
 
 <!-- ============ META (after stop) ============ -->
@@ -490,8 +499,25 @@ canvas{display:block;width:100%;border:1px solid var(--line);border-radius:12px;
     <button data-tab="rec" class="sel">측정</button>
     <button data-tab="all">전체 이력</button>
   </div>
+  <button class="btn h64" id="btnImport" style="margin-bottom:6px">＋ 데이터 추가하기</button>
   <div id="histList"></div>
   <div class="actbar" id="histBar"><div class="row2"><button class="btn" id="histCancel">취소</button><button class="btn badfill" id="histDel" disabled>삭제</button></div></div>
+</section>
+
+<!-- ============ IMPORT (v0.9.13) ============ -->
+<section class="view" id="v-import">
+  <div class="hdr"><button class="back" data-back>‹</button><h1>데이터 추가하기</h1></div>
+  <p class="hint" style="margin-top:14px">앱을 열 수 없을 때 음성메모 등으로 녹음한 엔진 소리를 측정 기록으로 넣습니다. 앱으로 측정할 때와 같은 방법으로 rpm과 소리 모양을 분석합니다.</p>
+  <div class="fld"><button class="btn h64" id="impPick">사운드 파일 고르기</button>
+    <input type="file" id="impFile" accept="audio/*,.m4a,.wav,.mp3,.aac,.caf,.qta" multiple hidden></div>
+  <div id="impList"></div>
+  <ul class="imptips">
+    <li>아이폰 음성메모: 녹음을 누르고 <b>공유 → "파일에 저장"</b> 한 뒤 여기서 고르세요.</li>
+    <li>한 녹음에 공회전과 작업 rpm이 모두 있으면 <b>"공회전 + 작업"</b>을 고르세요. 측정 두 건이 만들어지고 정보는 한 번만 입력합니다.</li>
+    <li>위치는 지금 폰의 GPS를 쓰지 않습니다. 다음 화면에서 녹음한 장소를 목록에서 고르면 그 시각의 날씨를 가져옵니다.</li>
+    <li>음성메모 앱은 마이크 처리가 앱 녹음과 달라, 소리 모양은 음성메모 파일끼리만 비교합니다. rpm은 평소 기록과 함께 학습합니다.</li>
+  </ul>
+  <div class="actbar"><div><button class="btn fill h88" id="impGo" disabled>사운드 파일을 먼저 고르세요</button></div></div>
 </section>
 
 <!-- ============ DETAIL ============ -->
@@ -646,7 +672,7 @@ canvas{display:block;width:100%;border:1px solid var(--line);border-radius:12px;
    EngineTALK v0.7 — 착륙선 (현장 앱)
    통합설계서: EngineTALK_NOTE_통합설계서.md
    ========================================================= */
-const APP_VERSION = '0.9.12';
+const APP_VERSION = '0.9.13';
 const ANALYSIS_VERSION = 'rt-0.6';
 /* 측정 상황 (v0.6): 고른 상황의 rpm 범위에서만 찾는다. aliasMax: 다른 배수 간격이 이만큼 더 맞으면 "범위 밖" (2026-10-17 녹음으로 정함) */
 const SIT = {
@@ -772,7 +798,7 @@ const fmtHz = f => f>=1000 ? (f/1000).toFixed(f>=10000?0:1)+' kHz' : Math.round(
    mic: 측정할 때 기록 (ios / android / other). 예전 기록은 이 폰에서 만든 것만 이 폰의 종류로 채우고(부팅 때),
    다른 폰에서 받은 예전 기록은 그 폰의 기기 ID로 따로 묶는다 */
 const MY_MIC = (() => { const u = navigator.userAgent || ''; if (/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'ios'; if (/Android/i.test(u)) return 'android'; return 'other'; })();
-const MIC_LABEL = { ios:'아이폰', android:'안드로이드', other:'기타 기기' };
+const MIC_LABEL = { ios:'아이폰', android:'안드로이드', other:'기타 기기', memo:'음성메모 파일' };
 const micOf = r => r.mic || (r.deviceId && r.deviceId===settings.deviceId ? MY_MIC : 'dev-'+(r.deviceId||'?'));
 function learnZone(all, zone, mode, timing, side, before, mic){
   const ok = r => r.meta && r.meta.mode===mode && r.live && inBaseline(r, zone) && (!before || r.createdAt < before);
@@ -887,7 +913,7 @@ function envPos(env){
 /* v0.9.12: 위치 상태가 '수집 중(locating)'에 멈춘 기록 (2026-11-18 현장 확인: 측정 중·직후 앱이 닫히거나,
    측정 정보 저장이 위치 저장과 겹쳐 덮어씀) → 10분이 지나면 장소를 고르는 상태로 보여 주고 나중에 넣을 수 있게 한다 */
 const ENV_STALE_MS = 10*60e3, ENV_PAST_MS = 30*60e3;
-const isPastRec = r => Date.now() - Date.parse(r.createdAt) > ENV_PAST_MS;   /* 지난 측정: 지금 폰의 GPS를 쓰지 않는다 */
+const isPastRec = r => r.source==='import' || Date.now() - Date.parse(r.createdAt) > ENV_PAST_MS;   /* 지난 측정: 지금 폰의 GPS를 쓰지 않는다 */
 function envNow(r){
   const env = r && r.env;
   if (!env) return { at: r.createdAt, status:'choose', gpsMsg:'이 측정에는 위치 기록이 없습니다', missing:true };
@@ -2366,8 +2392,12 @@ function openStartReport(rec, afterStop){
 async function discardMeasurement(id){
   if (!id) return;
   if (!confirm('이 측정을 저장하지 않고 지울까요?\n녹음과 분석 결과가 모두 지워지고, 기록과 AI 학습에 남지 않습니다.')) return;
+  const gone = await DB.get('records', id);
   await deleteEntry('records', id);
-  metaRec = null; startRec = null; navStack.length = 1; go('home'); toast('측정을 지웠습니다', 2500);
+  if (gone && gone.importGroup) for (const x of (await DB.all('records')).filter(x => x.importGroup===gone.importGroup && !x.meta)) await deleteEntry('records', x.id);
+  metaRec = null; startRec = null; toast('측정을 지웠습니다', 2500);
+  if (importNext()) return;
+  navStack.length = 1; go('home');
 }
 $('#startDel').addEventListener('click', () => discardMeasurement(startRec && startRec.id));
 $('#metaDel').addEventListener('click', () => discardMeasurement(metaRec && metaRec.id));
@@ -2409,6 +2439,13 @@ function openMeta(rec){
   const mSeg = vMeta.querySelector('.seg[data-key="mode"]').closest('.fld');
   if (rec.situation==='start'){ segSet(vMeta,'mode','N'); mSeg.style.display='none'; } else mSeg.style.display='';
   $('#metaIntro').textContent = `녹음은 이미 안전하게 저장되었습니다. 아래 번호가 붙은 ${rec.situation==='start'?'두':'세'} 가지를 고르면 파일 이름이 정해집니다. 잘못 측정했으면 오른쪽 위 "삭제"를 누르세요.`;
+  if (rec.source==='import'){
+    if (rec.importGroup) $('#metaSit').textContent = '공회전 + 작업 RPM';
+    $('#metaIntro').textContent = `"${rec.importFile}" 파일을 분석해 저장했습니다 (${fmtDate(new Date(rec.createdAt))} 녹음).`
+      + (rec.importGroup ? ' 공회전·작업 두 측정에 같은 정보가 들어갑니다.' : '')
+      + (IMPORT.queue.length ? ` 이 다음에 파일 ${IMPORT.queue.length}개가 더 있습니다.` : '')
+      + ' 아래 번호가 붙은 항목을 고르고, 위치는 녹음한 장소를 목록에서 고르세요.';
+  }
   metaEnvView = null; updateMetaPreview(); renderMetaEnv();
   navStack.length = 1; go('meta');
 }
@@ -2453,9 +2490,247 @@ $('#btnMetaSave').addEventListener('click', async () => {
   await DB.put('records', rec.id, rec);
   const a = await DB.get('audio', rec.id); if (a){ a.fileName = rec.fileName; await DB.put('audio', rec.id, a); }
   settings.operator = operator; await saveSettings();
+  await importAfterMeta(rec);
   busy(false); metaRec = null; toast('저장했습니다 · '+rec.fileName, 3000);
+  if (importNext()) return;
   navStack.length = 1; go('home', false);
 });
+
+
+/* =========================================================
+   데이터 추가하기 (v0.9.13) — 앱을 열 수 없을 때(인터넷 끊김 등) 음성메모 같은 사운드 파일로 녹음한 측정을 넣는다.
+   ① 파일을 디코딩해 모노 PCM으로 바꾸고 ② 앱 녹음과 같은 계산을 녹음 시간 순서대로 다시 돌린다
+      (0.25초마다 1초 창 65536점 FFT rpm · 32768점 대역 · 4096 샘플 조각마다 경적 감지 · 범위 밖 판정)
+   ③ 측정 기록을 만들고 "측정 정보 입력"으로 넘긴다. 위치는 지금 폰의 GPS를 쓰지 않고 목록에서 고른다.
+   - mic: 'memo' — 음성메모 앱은 앱 녹음과 마이크 처리가 달라 소리 모양(대역)은 음성메모 파일끼리만 비교한다.
+     rpm은 마이크와 상관없으므로 평소 범위 학습에 그대로 들어간다.
+   - 한 파일에 공회전과 작업 rpm이 모두 있으면 "공회전 + 작업"을 고른다: 0.25초마다 두 범위를 모두 찾아
+     더 뚜렷한 쪽으로 나누고, 측정 두 건을 만든다 (측정 정보는 한 번만 입력).
+   ========================================================= */
+const IMPORT = { items: [], queue: [] };
+const IMP_SIT = { idle:'공회전', work:'작업 RPM', both:'공회전 + 작업', start:'시동' };
+const vImp = $('#v-import');
+const dtLocal = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/* m4a · mov · qta 파일 안의 녹음 시각 (mvhd creation_time, 1904년 기준 초, UTC) */
+function mp4Time(buf){
+  const u = new Uint8Array(buf), n = u.length - 24;
+  for (let i=4; i<n; i++){
+    if (u[i]!==0x6d || u[i+1]!==0x76 || u[i+2]!==0x68 || u[i+3]!==0x64) continue;   /* 'mvhd' */
+    const dv = new DataView(buf, i+4), ver = dv.getUint8(0);
+    const sec = ver===1 ? dv.getUint32(4)*4294967296 + dv.getUint32(8) : dv.getUint32(4);
+    const ms = (sec - 2082844800) * 1000;
+    if (ms > Date.parse('2020-01-01') && ms < Date.now() + 864e5) return new Date(ms);
+    return null;
+  }
+  return null;
+}
+async function decodeFile(file){
+  const buf = await file.arrayBuffer();
+  const fileTime = mp4Time(buf);
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AUDIO.ctx || AUDIO.ctx.state==='closed'){ AUDIO.ctx = new AC(); AUDIO.worklet = false; }
+  const ab = await new Promise((res, rej) => {
+    const p = AUDIO.ctx.decodeAudioData(buf.slice(0), res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+  const n = ab.length, ch = ab.numberOfChannels, pcm = new Float32Array(n);
+  for (let c=0;c<ch;c++){ const d = ab.getChannelData(c); for (let i=0;i<n;i++) pcm[i] += d[i]/ch; }
+  return { pcm, sr: ab.sampleRate, dur: n/ab.sampleRate, fileTime };
+}
+
+/* ---------- 화면 ---------- */
+function renderImport(){
+  const box = $('#impList'); box.innerHTML = '';
+  if (!IMPORT.items.length) box.append(el('div',{class:'empty',text:'아직 고른 파일이 없습니다'}));
+  IMPORT.items.forEach((it, k) => {
+    const card = el('div',{class:'panel imp'});
+    card.append(el('div',{class:'imp-h'}, el('b',{text: it.file.name}),
+      el('button',{class:'btn hbtn imp-x',text:'빼기',onclick:()=>{ IMPORT.items.splice(k,1); renderImport(); }})));
+    if (it.err){ card.append(el('div',{class:'st warn',text: it.err})); box.append(card); return; }
+    if (!it.dec){ card.append(el('div',{class:'st',text:'파일을 읽는 중…'})); box.append(card); return; }
+    card.append(el('div',{class:'st num',text:`${fmtMMSS(it.dec.dur)} · ${(it.file.size/1048576).toFixed(1)} MB · ${it.dec.sr} Hz`}));
+    const seg = el('div',{class:'seg c2'+(it.sit?'':' need'),'data-key':'isit'},
+      ...['idle','work','both','start'].map(v => el('button',{'data-v':v, class: it.sit===v ? 'sel' : ''}, IMP_SIT[v],
+        el('small',{text: v==='both' ? '한 파일에 둘 다' : v==='start' ? '크랭킹 · 착화' : v==='idle' ? '약 910 rpm' : '약 2300 rpm'}))));
+    seg.addEventListener('change', e => { it.sit = e.detail; updateImpGo(); });
+    card.append(el('div',{class:'fld'}, el('div',{class:'lb'}, el('i',{class:'no',text:'1'}), '측정 종류'), seg));
+    segInit(card);
+    const inp = el('input',{type:'datetime-local', class:'imp-dt'}); inp.value = dtLocal(it.at);
+    inp.addEventListener('change', () => { const d = new Date(inp.value); if (!isNaN(d)) { it.at = d; it.atSrc = 'user'; } updateImpGo(); paintAt(); });
+    const atNote = el('small',{});
+    const paintAt = () => { atNote.textContent = it.atSrc==='file' ? '파일에 적힌 녹음 시작 시각입니다. 다르면 고치세요.'
+      : it.atSrc==='user' ? '직접 입력한 시각' : '파일 저장 시각에서 녹음 길이를 뺀 값입니다. 실제 녹음 시각으로 고치세요.'; };
+    paintAt();
+    card.append(el('div',{class:'fld'}, el('label',{}, el('i',{class:'no',text:'2'}), '녹음 시작 시각', atNote), inp));
+    box.append(card);
+  });
+  updateImpGo();
+}
+function updateImpGo(){
+  const ok = IMPORT.items.length && IMPORT.items.every(it => it.err || (it.dec && it.sit && it.at && it.at.getTime() <= Date.now() + 60e3));
+  const n = IMPORT.items.filter(it => !it.err).length;
+  $('#impGo').disabled = !ok || !n;
+  $('#impGo').textContent = !IMPORT.items.length ? '사운드 파일을 먼저 고르세요' : ok && n ? `분석하고 측정 정보 입력 (${n}개 파일)` : '측정 종류와 시각을 확인하세요';
+}
+function openImport(){ IMPORT.items = []; renderImport(); go('import'); }
+$('#impPick').addEventListener('click', () => $('#impFile').click());
+$('#impFile').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  for (const file of files){
+    const it = { file, dec:null, sit:null, at:null, atSrc:null, err:null };
+    IMPORT.items.push(it); renderImport();
+    try{
+      it.dec = await decodeFile(file);
+      if (it.dec.dur < 3) it.err = '녹음이 너무 짧습니다 (3초 미만). 이 파일은 넣지 않습니다.';
+      if (it.dec.fileTime){ it.at = it.dec.fileTime; it.atSrc = 'file'; }
+      else { it.at = new Date((file.lastModified || Date.now()) - it.dec.dur*1000); it.atSrc = 'mtime'; }
+      const nm = file.name.toLowerCase();
+      if (/공회전|idle|1000/.test(nm) && !/작업|work|2[23]00/.test(nm)) it.sit = 'idle';
+      else if (/작업|work|2[23]00/.test(nm) && !/공회전|idle|1000/.test(nm)) it.sit = 'work';
+      else if (/시동|start/.test(nm)) it.sit = 'start';
+    }catch(err){ it.err = '이 폰의 브라우저에서 열 수 없는 파일입니다. m4a · wav · mp3 파일을 고르세요.'; }
+    renderImport();
+  }
+});
+
+/* ---------- 분석: 앱 녹음의 loop()·stopRecording()과 같은 계산을 녹음 시간 순서대로 ---------- */
+async function analyzeImport(pcm, sr, zones, prog){
+  const both = zones.length > 1, CH = 4096, STEP = 0.25, bandBin = sr/PB_N, bandMax = Math.ceil(12000/bandBin)+2;
+  Object.assign(REC, { sr, ring:new Float32Array(Math.round(sr)), ringPos:0, ringFill:0, chunkSamples:0, hornUntil:-1, horns:[] });
+  const Z = {};
+  for (const z of zones) Z[z] = { S:SIT[z], aliasBuf:[], rpmBuf:[], track:[], nAna:0, nOut:0, nHornSkip:0, lastRpm:null, acc:{ s:new Float64Array(CIR.N), n:0 } };
+  const pend = [];
+  const commit = upTo => { for (let i=pend.length-1; i>=0; i--){ const [t, prof, z] = pend[i]; if (t > upTo) continue; pend.splice(i,1);
+    if (REC.horns.some(h => t > h[0]-HORN_PRE && t < h[1]+HORN_HOLD)) continue;
+    const a = Z[z].acc; for (let b=0;b<CIR.N;b++) a.s[b] += prof[b]; a.n++; } };
+  let next = STEP, clip = 0, peak = 0, steps = 0;
+  for (let off=0; off<pcm.length; off+=CH){
+    const buf = pcm.subarray(off, Math.min(pcm.length, off+CH));
+    for (let i=0;i<buf.length;i++){ const a = buf[i]<0?-buf[i]:buf[i]; if (a>peak) peak=a; if (a>=0.995) clip++; }
+    ringPush(buf); hornCheck(buf);
+    const tA = REC.chunkSamples / sr;
+    if (tA < next) continue;
+    next += STEP;
+    const horn = tA < REC.hornUntil;
+    let prof = null;
+    const getProf = () => prof || (prof = bandProfile(FFT(pcm.subarray(Math.max(0, REC.chunkSamples-PB_N), REC.chunkSamples), PB_N, bandMax), bandBin));
+    const res = {};
+    for (const z of zones){
+      const s = Z[z], S = s.S;
+      if (!S.target){ res[z] = null; continue; }
+      if (horn){ s.nHornSkip++; res[z] = null; continue; }
+      if (REC.ringFill < REC.ring.length){ res[z] = null; continue; }
+      const a = analyzeRpm(ringLast(), sr, S); s.nAna++;
+      s.aliasBuf.push(a.aliasDiff); if (s.aliasBuf.length > 8) s.aliasBuf.shift();
+      const out = s.aliasBuf.length >= 4 && median(s.aliasBuf) > S.aliasMax;
+      if (s.aliasBuf.length < 4) res[z] = null;
+      else if (a.score < 2){ s.rpmBuf = []; res[z] = null; }
+      else if (out){ s.nOut++; s.rpmBuf = []; s.lastRpm = null; res[z] = null; }
+      else res[z] = a;
+    }
+    if (both && res.idle && res.work){   /* 두 범위가 다 맞으면 더 뚜렷한 쪽만 */
+      const lose = res.idle.score >= res.work.score ? 'work' : 'idle'; res[lose] = null; Z[lose].rpmBuf = [];
+    }
+    for (const z of zones){
+      const s = Z[z], a = res[z];
+      let use = false, rpm = null;
+      if (a){ use = true; s.rpmBuf.push(a.rpm); if (s.rpmBuf.length > 6) s.rpmBuf.shift(); rpm = median(s.rpmBuf); s.lastRpm = rpm; pend.push([tA, getProf(), z]); }
+      if (s.S.target) s.track.push([+tA.toFixed(2), use ? Math.round(rpm*10)/10 : null]);
+    }
+    commit(tA - HORN_PRE);
+    if (++steps % 24 === 0){ prog(Math.min(99, Math.round(100*off/pcm.length))); await new Promise(r => setTimeout(r, 0)); }
+  }
+  commit(Infinity);
+  const out = { horns: REC.horns.slice(), clip, peak, zones: {} };
+  for (const z of zones){ const s = Z[z];
+    out.zones[z] = { track: s.track, nAna: s.nAna, nOut: s.nOut, nHornSkip: s.nHornSkip,
+      band: s.acc.n >= 8 ? Array.from(s.acc.s, v => Math.round(v/s.acc.n*10)/10) : null }; }
+  Object.assign(REC, { ring:null, horns:[] });
+  return out;
+}
+const qtl = (a,q) => { if (a.length<8) return null; const t=[...a].sort((x,y)=>x-y); return t[Math.round(q*(t.length-1))]; };
+function importRecord(it, z, A, wav, group, both){
+  const R = A.zones[z] || { track:[], nAna:0, nOut:0, nHornSkip:0, band:null }, S = SIT[z], dur = it.dec.dur;
+  const valid = R.track.map(x=>x[1]).filter(v=>v!=null);
+  const idleV = z==='idle' ? valid : [], workV = z==='work' ? valid : [];
+  const idleMid = idleV.length>=8 ? median(idleV) : null;
+  const idleCore = idleMid==null ? [] : idleV.filter(v => Math.abs(v-idleMid) <= 60);
+  const zMed = z==='idle' ? (idleCore.length>=8 ? median(idleCore) : idleMid) : z==='work' && workV.length>=8 ? median(workV) : null;
+  let excluded = false, excludeReason = null;
+  if (S.target){
+    const outFrac = R.nAna ? R.nOut/R.nAna : 1;
+    if (zMed==null || (!both && outFrac > 0.5)){ excluded = true; excludeReason = `${S.label} 범위(${S.lo}~${S.hi} rpm)의 엔진 소리를 찾지 못했습니다` + (both ? '' : ` (범위 밖 ${Math.round(outFrac*100)}%)`); }
+    else if (Math.abs(zMed/S.target-1) > OUT_DEV){ excluded = true; excludeReason = `중앙값 ${Math.round(zMed)} rpm이 기준 ${S.target}에서 ${(Math.abs(zMed/S.target-1)*100).toFixed(1)}% 벗어났습니다`; }
+  }
+  const bands = {}; if (R.band) bands[z] = R.band;
+  const at = it.at, now = new Date().toISOString();
+  return {
+    id: newId('f'+z[0]), equip: EQUIP.code, situation: z, soak: null, createdAt: at.toISOString(), updatedAt: now,
+    deviceId: settings.deviceId, mic: 'memo', appVersion: APP_VERSION, analysisVersion: ANALYSIS_VERSION,
+    source: 'import', importFile: it.file.name, importedAt: now, importAtSource: it.atSrc, importGroup: group,
+    sr: it.dec.sr, duration: Math.round(dur), durationExact: +dur.toFixed(2), bytes: wav.size,
+    fileName: tempName(at, Math.round(dur), z), meta: null,
+    quality: { clipCount: A.clip, clipRatio: +(A.clip/it.dec.pcm.length).toFixed(6), peakDb: +(20*Math.log10(A.peak||1e-9)).toFixed(1), applied: { capture: 'file' } },
+    live: { rpmTrack: R.track, rpmMedian: median(valid), idleMedian: z==='idle' ? zMed : null, workMedian: z==='work' ? zMed : null,
+      idleP10: qtl(idleCore,.1), idleP90: qtl(idleCore,.9), bands, bandSpec: BAND_SPEC, match: {},
+      excluded, excludeReason, horns: A.horns.filter(h => h[0] < dur - 0.3).map(h=>[+h[0].toFixed(2), +h[1].toFixed(2)]), nAna: R.nAna, nOut: R.nOut, nHornSkip: R.nHornSkip },
+    hasAudio: true, important: false,
+    env: { at: at.toISOString(), status:'choose', gpsMsg:'파일로 추가한 측정입니다' },
+  };
+}
+$('#impGo').addEventListener('click', async () => {
+  if (REC.on) return;
+  const items = IMPORT.items.filter(it => !it.err && it.dec);
+  const metas = []; let made = 0, skipped = [];
+  for (let k=0; k<items.length; k++){
+    const it = items[k], tag = `${k+1}/${items.length} · ${it.file.name}`;
+    busy(true, `분석 중 ${tag}`);
+    await new Promise(r => setTimeout(r, 30));
+    const zones = it.sit==='both' ? ['idle','work'] : [it.sit];
+    let A;
+    try{ A = await analyzeImport(it.dec.pcm, it.dec.sr, zones, p => busy(true, `분석 중 ${p}% · ${tag}`)); }
+    catch(e){ skipped.push(it.file.name); continue; }
+    const wav = encodeWav(it.dec.pcm, it.dec.sr);
+    let use = zones;
+    if (it.sit==='both'){
+      const found = zones.filter(z => A.zones[z].track.filter(x=>x[1]!=null).length >= 8);
+      use = found.length ? found : ['idle'];
+    }
+    const group = use.length > 1 ? newId('g') : null, recs = use.map(z => importRecord(it, z, A, wav, group, it.sit==='both'));
+    if (it.sit==='start'){
+      busy(true, `시동 분석 중 · ${tag}`); await new Promise(r => setTimeout(r, 30));
+      try{ recs[0].live.start = analyzeStart(it.dec.pcm, it.dec.sr, recs[0].live.horns); }catch(e){ recs[0].live.start = { found:false, reason:'분석 중 오류: '+e.message }; }
+    }
+    for (const rec of recs){ await DB.put('audio', rec.id, { blob: wav, fileName: rec.fileName }); await DB.put('records', rec.id, rec); made++; }
+    metas.push(recs[0]);
+    it.dec = null;   /* 메모리 비우기 */
+  }
+  busy(false);
+  try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+  IMPORT.items = [];
+  if (skipped.length) alert('분석하지 못한 파일: ' + skipped.join(', '));
+  if (!metas.length){ navStack.length = 1; go('home'); return; }
+  toast(`측정 ${made}건을 만들었습니다 · 측정 정보를 입력하세요`, 3500);
+  IMPORT.queue = metas.slice(1);
+  openMeta(metas[0]);
+});
+/* 측정 정보 저장 · 삭제 뒤: 같은 파일에서 나온 측정에 같은 정보를 넣고, 남은 파일의 정보 입력으로 */
+async function importAfterMeta(rec){
+  if (!rec || !rec.importGroup) return;
+  for (const s of (await DB.all('records')).filter(x => x.importGroup===rec.importGroup && x.id!==rec.id && !x.meta)){
+    s.meta = { ...rec.meta, gaugeRpm: null }; s.env = rec.env;
+    s.fileName = await buildName(s, rec.meta.side, rec.meta.timing, rec.meta.mode); s.updatedAt = new Date().toISOString();
+    await DB.put('records', s.id, s);
+    const a = await DB.get('audio', s.id); if (a){ a.fileName = s.fileName; await DB.put('audio', s.id, a); }
+  }
+}
+function importNext(){
+  if (!IMPORT.queue.length) return false;
+  openMeta(IMPORT.queue.shift()); return true;
+}
+
+$('#btnImport').addEventListener('click', openImport);
 
 /* ---------------- 의견 · 점검 · 정비 (단독 기록) ---------------- */
 const vLog = $('#v-log'); segInit(vLog); chipsInit($('#lItems'));
@@ -2549,7 +2824,7 @@ async function renderHistory(){
     if (x.r){ const r=x.r;
       box.append(pickItem(el('button',{class:'item',onclick:()=>openDetail(r.id)},
         el('div',{class:'t',text:r.fileName}),
-        el('div',{class:'s'}, el('span',{class:'tag',text: r.seed ? '분석 자료' : (r.situation && SIT[r.situation] ? SIT[r.situation].label + (r.situation==='start' && r.live && r.live.start && r.live.start.found ? ((r.live.start.outcome||(r.live.start.auto==='success'?'success':'fail'))==='success' ? ' 성공' : ' 실패') : '') : r.fromBaseline ? '기준 파일' : '이전 버전') + (!r.seed && (r.live&&r.live.excluded || r.excludedManual || !r.situation) ? ' · 기준 제외' : '')}), `${r.seed ? r.createdAt.slice(0,10) : fmtDate(new Date(r.createdAt))} · ${r.live&&(r.live.workMedian||r.live.rpmMedian)?Math.round(r.live.workMedian||r.live.rpmMedian)+' rpm · ':''}${r.meta.mode==='W'?'작업 W':'일반 N'}${r.meta.operator?' · '+r.meta.operator:''}${r.seed||r.hasAudio?'':' · 사운드 없음'}${r.env&&(siteLabel(r.env)||r.env.dong)?' · '+(siteLabel(r.env)||r.env.dong):''}${!r.seed && envNow(r).missing ? ' · 위치 없음' : ''}${r.env&&r.env.tempC!=null?' · '+r.env.tempC.toFixed(1)+' ℃':''}`),
+        el('div',{class:'s'}, el('span',{class:'tag',text: r.seed ? '분석 자료' : (r.situation && SIT[r.situation] ? SIT[r.situation].label + (r.situation==='start' && r.live && r.live.start && r.live.start.found ? ((r.live.start.outcome||(r.live.start.auto==='success'?'success':'fail'))==='success' ? ' 성공' : ' 실패') : '') : r.fromBaseline ? '기준 파일' : '이전 버전') + (!r.seed && (r.live&&r.live.excluded || r.excludedManual || !r.situation) ? ' · 기준 제외' : '')}), `${r.seed ? r.createdAt.slice(0,10) : fmtDate(new Date(r.createdAt))} · ${r.live&&(r.live.workMedian||r.live.rpmMedian)?Math.round(r.live.workMedian||r.live.rpmMedian)+' rpm · ':''}${r.meta.mode==='W'?'작업 W':'일반 N'}${r.meta.operator?' · '+r.meta.operator:''}${r.seed||r.hasAudio?'':' · 사운드 없음'}${r.source==='import'?' · 파일로 추가':''}${r.env&&(siteLabel(r.env)||r.env.dong)?' · '+(siteLabel(r.env)||r.env.dong):''}${!r.seed && envNow(r).missing ? ' · 위치 없음' : ''}${r.env&&r.env.tempC!=null?' · '+r.env.tempC.toFixed(1)+' ℃':''}`),
         r.opinion ? el('div',{class:'o',text:r.opinion}) : null), 'records', r.id, r.fileName, !r.seed));
     } else { const v = x.n || x.m; const kind = x.n ? '의견' : v.kind;
       box.append(pickItem(el('div',{class:'item'},
@@ -2579,6 +2854,7 @@ async function openDetail(id, focusEnv){   /* v0.9.12: focusEnv — 홈의 "마�
       const A = L.start, oc = A.found ? (A.outcome || (A.auto==='success'?'success':'fail')) : null;
       body.append(el('div',{class:'acts',style:'margin-top:10px'}, el('button',{class:'btn h52',text:`시동측정 리포트 보기${oc ? ' · '+(oc==='success'?'성공':'실패') : ''}`,onclick: async () => openStartReport(await DB.get('records', r.id), false)})));
     }
+    if (r.source==='import') body.append(el('div',{class:'hint',text:`파일로 추가한 측정 · 원래 파일 ${r.importFile} · 추가 ${fmtDate(new Date(r.importedAt))}. 소리 모양은 음성메모 파일끼리만 비교합니다.`}));
     if (L.horns && L.horns.length) body.append(el('div',{class:'hint',text:`경적 ${L.horns.length}회 감지 (${L.horns.map(h=>h[0].toFixed(1)+' s').join(', ')}) · 그 구간은 rpm과 소리 평균에서 뺐습니다.`}));
     if (r.situation && r.situation!=='start' && !L.excluded){
       body.append(el('div',{class:'acts',style:'margin-top:10px'}, el('button',{class:'btn h52',text: r.excludedManual ? '기준에 다시 넣기' : '이 측정을 기준에서 빼기', onclick: async () => {
