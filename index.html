@@ -400,6 +400,19 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
 .stbl-h span:first-child,.stbl-r span:first-child{text-align:left}
 .stbl-r{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:var(--fg);font-family:var(--lat);cursor:pointer}
 .stbl-r.fail span:first-child{color:#FF0863}
+/* 지난 시동 알림 (v0.9.16) */
+.dalert{border-radius:22px;padding:18px;margin:16px 0 4px;background:#1A1405;border:2px solid #EBCF45;color:#F2F2F2;display:flex;flex-direction:column;gap:12px}
+.dalert.bad{background:#2A0714;border-color:#FF0863}
+.dalert-h{display:flex;align-items:center;gap:12px;color:#EBCF45}.dalert.bad .dalert-h{color:#FF4D8D}
+.dalert-t{font-size:22px;font-weight:800;color:#F2F2F2}
+.dalert-s{font-size:14px;color:#B5B5B5}
+.dalert ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.dalert li{padding-left:14px;border-left:3px solid #EBCF45;display:flex;flex-direction:column;gap:2px}
+.dalert li.bad{border-color:#FF0863}
+.dalert li b{font-size:17px;line-height:1.4}
+.dalert li span{font-size:15px;color:#D0D0D0;line-height:1.45}
+.dalert-b{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dalert-b .btn{height:52px}
 </style>
 </head>
 <body>
@@ -417,6 +430,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
   </div>
 
   <div id="soakBox"></div>
+  <div id="homeAlert"></div>
   <div id="homeHero"><div class="status">기준 불러오는 중</div></div>
   <div id="homeReadouts"></div>
   <div id="homeLearn"></div>
@@ -435,7 +449,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
     <button data-go="learn"><i>05</i>엔진 학습 상태<em>›</em></button>
     <button data-go="help"><i>06</i>도움말 · 녹음 요령<em>›</em></button>
   </div>
-  <p class="hint" style="margin-top:20px">EngineTALK v0.9.15 · 시동 기준 학습 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
+  <p class="hint" style="margin-top:20px">EngineTALK v0.9.16 · 지난 시동 알림 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
 </section>
 
 <!-- ============ META (after stop) ============ -->
@@ -693,7 +707,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
    EngineTALK v0.7 — 착륙선 (현장 앱)
    통합설계서: EngineTALK_NOTE_통합설계서.md
    ========================================================= */
-const APP_VERSION = '0.9.15';
+const APP_VERSION = '0.9.16';
 const ANALYSIS_VERSION = 'rt-0.6';
 /* 측정 상황 (v0.6): 고른 상황의 rpm 범위에서만 찾는다. aliasMax: 다른 배수 간격이 이만큼 더 맞으면 "범위 밖" (2026-10-17 녹음으로 정함) */
 const SIT = {
@@ -1316,6 +1330,7 @@ async function renderHome(){
   const mode = latest ? latest.meta.mode : 'N';
   const zones = homeZones(all, own, mode);
   const nMode = runStats(all, mode, 'work').n, nN = runStats(all,'N','work').n, nW = runStats(all,'W','work').n;
+  const al = $('#homeAlert'); al.innerHTML=''; try{ const ae = startAlertEl(all); if (ae) al.append(ae); }catch(e){}
   const hero = $('#homeHero'); hero.innerHTML=''; hero.append(heroEl(zones, mode, latest, nMode));
   const box = $('#homeReadouts'); box.innerHTML=''; box.append(readoutsEl(all, own, zones, mode));
   const lb = $('#homeLearn'); lb.innerHTML=''; const sc = startCardEl(all); if (sc) lb.append(sc); lb.append(learnCardEl(all, latest, nN, nW));
@@ -2499,13 +2514,65 @@ async function learnStartSection(all, body){
     await shareFile(f); }})));
 }
 
+
+/* =========================================================
+   홈 "지난 시동 알림" (v0.9.16) — 마지막 시동에 문제가 있었으면, 다음 시동 전에 핵심만 미리 본다
+   근거: 시동측정 리포트의 5가지 항목(startItems) + 시동 기준 학습(startModel) 판정. 문장은 한 줄 요약 + 할 일 한 줄.
+   "확인함"을 누르면 다음 시동 측정이 생길 때까지 숨긴다 (settings.startAlertSeen = 기록 id + 분석 시각).
+   ========================================================= */
+function startIssues(r, all){
+  const A = r.live && r.live.start; if (!A || !A.found || A.method!==START_METHOD) return [];
+  const out = [], tC = r.env && r.env.tempC, oc = startOutcome(A);
+  if (oc!=='success') out.push({ lv:'bad', h: A.auto==='stall' ? '시동 후 엔진이 꺼졌습니다' : '시동에 실패했습니다',
+    a: A.auto==='stall' ? '연료라인 에어 유입 · 연료필터 막힘을 확인하세요.' : '크랭킹을 오래 하지 말고, 배터리 · 연료 · 예열을 먼저 확인하세요.' });
+  for (const x of startItems(A, oc, tC)){
+    if (x.st!=='warn' && x.st!=='bad') continue;
+    if (x.k==='배터리 · 스타터') out.push({ lv:x.st, h:`크랭킹이 느렸습니다 (${x.v} rpm)`, a:'시동 전에 배터리 전압을 확인하세요.' });
+    else if (x.k==='크랭킹 중 속도 변화' && x.st==='bad') out.push({ lv:'bad', h:`크랭킹하는 동안 점점 느려졌습니다 (${x.v} rpm)`, a:'배터리가 버티지 못하는 모습입니다. 배터리 상태를 확인하세요.' });
+    else if (x.k==='착화' && oc==='success') out.push({ lv:x.st, h:`착화가 늦었습니다 (${x.v}초)`, a:'연료 공급(에어 유입 · 필터)과 예열 상태를 확인하세요.' });
+    /* 연료 공급: 끊어진 착화 · 꺼짐만 알린다. 시동 직후 흔들림·처짐(기준 60 rpm · −5%)은 정상 시동 11회 중 7회가 넘어
+       — 시동 직후 회전이 치솟았다 내려오는 정상 움직임이 섞임 (2026-12-11) — 다시 맞출 때까지 홈 알림에 쓰지 않는다 */
+    else if (x.k==='연료 공급 패턴' && (A.partial || A.stalled)) out.push({ lv:x.st, h: A.partial ? `착화가 ${A.partial}번 끊어지며 일어났습니다` : '운전하다 꺼졌습니다', a:'연료라인 에어 유입 · 연료필터 일부 막힘을 확인하세요.' });
+    else if (x.k==='시동 후 안정') out.push({ lv:x.st, h:`연속 운전까지 오래 걸렸습니다 (${x.v}초)`, a:'시동 직후 공회전 측정으로 rpm과 흔들림을 확인하세요.' });
+  }
+  /* 학습한 평소 값보다 길어진 시간 (리포트 항목이 이미 같은 내용을 말하면 건너뜀) */
+  const has = k => out.some(o => o.k===k);
+  for (const it of START_ITEMS.filter(x=>x.k!=='crankRpm')){
+    const M = startModel(all, it.k, tC, r.createdAt), L = startLevel(it, A[it.k], M);
+    if (!L || L.lv==='ok') continue;
+    const unit = it.u==='ms' ? ' ms' : '초', mv = fmtV(it, M.mean) + unit, v = fmtV(it, A[it.k]) + unit;
+    if (it.k==='magMs') out.push({ k:it.k, lv:L.lv, h:`스타터 연결이 평소보다 느렸습니다 (${v}, 평소 ${mv})`, a:'스타터 솔레노이드 · 피니언 상태를 확인하세요.' });
+    else if (it.k==='ignS' && !out.some(o=>o.h.startsWith('착화가'))) out.push({ k:it.k, lv:L.lv, h:`크랭킹이 평소보다 길었습니다 (${v}, ${M.fit?'이 기온 ':''}평소 ${mv})`, a:'연료 공급과 예열 상태를 확인하세요.' });
+    else if (it.k==='runS' && !out.some(o=>o.h.startsWith('연속 운전'))) out.push({ k:it.k, lv:L.lv, h:`연속 운전까지 평소보다 오래 걸렸습니다 (${v}, 평소 ${mv})`, a:'시동 직후 공회전 측정으로 rpm과 흔들림을 확인하세요.' });
+  }
+  return out.sort((p,q) => (q.lv==='bad') - (p.lv==='bad'));
+}
+function startAlertEl(all){
+  const r = all.filter(x => !x.seed && x.situation==='start' && x.meta).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+  if (!r) return null;
+  const A = r.live && r.live.start, key = r.id + '|' + (A && (A.reanalyzedAt || A.method) || '');
+  if (settings.startAlertSeen === key) return null;
+  const iss = startIssues(r, all); if (!iss.length) return null;
+  const lv = iss.some(i=>i.lv==='bad') ? 'bad' : 'warn', tC = r.env && r.env.tempC;
+  const sec = htmlEl('section', 'dalert ' + lv, `
+    <div class="dalert-h"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>
+      <div><div class="dalert-t">지난 시동 알림</div><div class="dalert-s">${fmtDate(new Date(r.createdAt))}${tC!=null ? ' · 외기 '+tC.toFixed(1)+' ℃' : ''} · 시동 전에 확인하세요</div></div></div>
+    <ul>${iss.slice(0,3).map(i => `<li class="${i.lv}"><b>${i.h}</b><span>${i.a}</span></li>`).join('')}</ul>
+    ${iss.length > 3 ? `<div class="dalert-s">외 ${iss.length-3}건 · 리포트에서 확인</div>` : ''}`);
+  const bar = el('div',{class:'dalert-b'},
+    el('button',{class:'btn h52',text:'리포트 보기',onclick: async () => openStartReport(await DB.get('records', r.id) || r, false)}),
+    el('button',{class:'btn h52',text:'확인함',onclick: async () => { settings.startAlertSeen = key; await saveSettings(); sec.remove(); toast('다음 시동 측정 때까지 숨깁니다', 2500); }}));
+  sec.append(bar);
+  return sec;
+}
+
 /* ---------------- 시동 리포트 화면 ---------------- */
 let startRec = null;
 function startItems(A, outcome, tC){
   const S = START_REF, it = [];
   // 1. 배터리·스타터 (크랭킹 속도) — v0.9.14: 외기 온도에 맞춘 평소 값 (추울수록 느림)
-  const exp = crankExpect(tC), refTxt = exp!=null ? `외기 ${tC.toFixed(1)} ℃의 평소 약 ${exp} rpm (±${S.crankWarn}) · 시동 10회 기준` : '평소 195~225 rpm (상온) · 외기 온도 없음';
-  const lowWarn = exp!=null ? exp - S.crankWarn : S.crankOk, lowBad = exp!=null ? Math.max(S.crankFloor, exp - S.crankBad) : S.crankSlow;
+  const exp = crankExpect(tC), refTxt = exp!=null ? `외기 ${tC.toFixed(1)} ℃의 평소 약 ${exp} rpm (±${S.crankWarn}) · 시동 10회 기준` : `외기 온도 없음 · 기온별 평소 ${crankExpect(0)}(0 ℃)~${crankExpect(15)}(15 ℃) rpm · ${S.crankSlow} rpm 아래면 주의`;
+  const lowWarn = exp!=null ? exp - S.crankWarn : S.crankSlow, lowBad = exp!=null ? Math.max(S.crankFloor, exp - S.crankBad) : S.crankFloor;   /* v0.9.16: 기온 없으면 넓게 (상온 기준으로 추운 날을 '느림'으로 보지 않게) */
   if (A.crankRpm==null) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'na', v:'—', ref:refTxt, p: A.crankDur < 1.2 ? '크랭킹이 너무 짧아 속도를 재지 못했습니다.' : '압축 맥동이 또렷하지 않아 속도를 재지 못했습니다. 폰을 엔진 가까이(50 cm~1 m) 두세요.' });
   else if (A.crankRpm < lowBad) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'bad', v:A.crankRpm, u:'rpm', ref:refTxt, p:'크랭킹이 이 기온의 평소보다 많이 느립니다. 배터리 전압·스타터·케이블 쪽 신호입니다.' });
   else if (A.crankRpm < lowWarn) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'warn', v:A.crankRpm, u:'rpm', ref:refTxt, p:'이 기온의 평소보다 조금 느립니다. 다음 시동에서도 이 정도면 배터리 상태를 확인하세요.' });
