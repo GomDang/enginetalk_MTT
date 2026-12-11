@@ -384,6 +384,22 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
 .stl-r span{font-size:17px;font-weight:600}.stl-r small{display:block;font-size:13px;color:var(--soft);font-weight:400;margin-top:2px}
 .stl-r b{font-family:var(--lat);font-size:24px;white-space:nowrap}.stl-r.key b{color:var(--warn);font-size:30px}.stl-r.mute b,.stl-r.mute span{color:var(--mute)}
 .stl-svg{width:100%;height:auto;display:block;margin-top:12px;border-radius:10px;cursor:crosshair}
+/* 시동 기준 학습 (v0.9.15) */
+.stl-v{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.stl-v .chip{font-style:normal}
+.stl-r small.stl-b{color:var(--mute);margin-top:4px}
+.dsgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.dsc{background:#1F1F1F;border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.dsc .dsl{font-size:13px;color:#B5B5B5;line-height:1.3;white-space:nowrap}
+.dsc b{font-size:28px;line-height:1.1}.dsc b small{font-size:13px;color:#B5B5B5;margin-left:2px;font-family:var(--ko)}
+.dsc em{font-style:normal;font-size:12px;color:#9A9A9A}
+.dsc.key{outline:1px solid #EBCF45}
+.stbl{margin-top:12px;border-top:1px solid var(--line)}
+.stbl-h,.stbl-r{display:grid;grid-template-columns:1.9fr .8fr .8fr .8fr .8fr 1fr;gap:4px;align-items:center;padding:8px 2px;font-size:14px;text-align:right}
+.stbl-h{color:var(--mute);font-size:12px;line-height:1.2}
+.stbl-h span:first-child,.stbl-r span:first-child{text-align:left}
+.stbl-r{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:var(--fg);font-family:var(--lat);cursor:pointer}
+.stbl-r.fail span:first-child{color:#FF0863}
 </style>
 </head>
 <body>
@@ -419,7 +435,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
     <button data-go="learn"><i>05</i>엔진 학습 상태<em>›</em></button>
     <button data-go="help"><i>06</i>도움말 · 녹음 요령<em>›</em></button>
   </div>
-  <p class="hint" style="margin-top:20px">EngineTALK v0.9.14 · 시동 분석 보완 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
+  <p class="hint" style="margin-top:20px">EngineTALK v0.9.15 · 시동 기준 학습 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
 </section>
 
 <!-- ============ META (after stop) ============ -->
@@ -677,7 +693,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
    EngineTALK v0.7 — 착륙선 (현장 앱)
    통합설계서: EngineTALK_NOTE_통합설계서.md
    ========================================================= */
-const APP_VERSION = '0.9.14';
+const APP_VERSION = '0.9.15';
 const ANALYSIS_VERSION = 'rt-0.6';
 /* 측정 상황 (v0.6): 고른 상황의 rpm 범위에서만 찾는다. aliasMax: 다른 배수 간격이 이만큼 더 맞으면 "범위 밖" (2026-10-17 녹음으로 정함) */
 const SIT = {
@@ -1027,6 +1043,7 @@ async function renderLearn(){
   body.append(el('div',{class:'sect'}, '스스로 채점', el('small',{text:'새 측정을 기준에 넣기 전에 "평소 범위 안"으로 맞혔는지 (학습 5회 이후)'})));
   body.append(el('div',{class:'lcard'}, el('div',{class:'v'}, sc.length ? `${sc.filter(x=>x.hit).length} / ${sc.length}` : '—', el('small',{text:'최근 맞힌 수'})),
     el('p',{text: sc.length ? '지금까지 측정은 모두 정상 상태로 보고 채점합니다. 많이 맞힐수록 오경보가 적다는 뜻입니다. 점검 결과 입력이 생기면 이상 사례도 채점합니다.' : '조건별 학습이 5회를 넘은 측정부터 채점합니다.'})));
+  await learnStartSection(all, body);
   // 조건 범위 (기온)
   const tb = r => r.env && r.env.tempC!=null ? (r.env.tempC >= 10 ? 'w' : r.env.tempC >= 0 ? 'c' : 'f') : null;
   const cnt = (f) => own.filter(f).length;
@@ -1036,7 +1053,7 @@ async function renderLearn(){
     return el('div',{class:'rule'}, el('span',{text:t}), el('b',{class: a+b ? '' : 'warn', text:`${a+b}회`}), el('small',{text:`공회전·작업 ${a}회 · 시동 ${b}회` + (a+b ? '' : ' — 이 조건의 측정이 필요합니다')}));
   });
   body.append(el('div',{}, ...rows));
-  body.append(el('p',{class:'hint',style:'margin-top:14px',text:'기온에 따른 보정과 시동 특성 학습은 기온이 다른 날의 측정이 쌓이면 다음 단계에서 시작합니다.'}));
+  body.append(el('p',{class:'hint',style:'margin-top:14px',text:'시동 시간은 외기 온도가 있는 성공 시동이 8회 넘고 기온 폭이 6 ℃ 넘으면 기온에 맞춘 평소 값을 씁니다. 공회전·작업 rpm의 기온 보정은 기온이 다른 날의 측정이 더 쌓이면 다음 단계에서 시작합니다.'}));
 }
 
 /* ---------------- navigation ---------------- */
@@ -1301,7 +1318,7 @@ async function renderHome(){
   const nMode = runStats(all, mode, 'work').n, nN = runStats(all,'N','work').n, nW = runStats(all,'W','work').n;
   const hero = $('#homeHero'); hero.innerHTML=''; hero.append(heroEl(zones, mode, latest, nMode));
   const box = $('#homeReadouts'); box.innerHTML=''; box.append(readoutsEl(all, own, zones, mode));
-  const lb = $('#homeLearn'); lb.innerHTML=''; lb.append(learnCardEl(all, latest, nN, nW));
+  const lb = $('#homeLearn'); lb.innerHTML=''; const sc = startCardEl(all); if (sc) lb.append(sc); lb.append(learnCardEl(all, latest, nN, nW));
   renderSoak(all).catch(()=>{});
 }
 
@@ -2326,6 +2343,162 @@ async function ensureStartCurrent(rec){
   return rec;
 }
 
+
+/* =========================================================
+   시동 기준 학습 · 이력 (v0.9.15)
+   공회전·작업 rpm처럼 시동 시간도 "평소"를 배우고 벗어나면 알린다.
+   - 대상: 새 방법(start-0.8)으로 분석된 성공 시동 (작업자가 "기준에서 빼기" 한 것 제외), 이 측정보다 앞선 기록만
+   - 외기 온도가 있는 기록이 8회 이상이고 온도 폭이 6 ℃ 이상이면 "온도 → 값" 직선으로 이 기온의 평소 값을 잡는다
+     (추울수록 크랭킹이 길고 느림, 2026-12-11 재검토). 아니면 최근 10회 평균.
+   - 평소 = 중앙값(또는 기온 직선), 흔들림 = 중앙값에서 벗어난 정도(MAD×1.48) — 튀는 기록 하나에 기준이 끌려가지 않게. 마그네틱 → 모터는 기온 보정 없음
+   - 판정: 평소보다 나쁜 쪽(시간은 길어짐, 크랭킹 속도는 느려짐)으로 흔들림(표준편차)의 2배 넘으면 주의, 3.5배 넘으면 경고 — rpm 학습과 같은 기준
+   ========================================================= */
+const START_LEARN = { minN:5, window:10, fitMin:8, fitSpan:6, sWarn:2, sBad:3.5 };
+const START_ITEMS = [
+  { k:'magMs',    short:'마그네틱→모터', name:'마그네틱 → 모터',   sub:'솔레노이드가 붙은 뒤 피니언이 물려 모터가 도는 데 걸린 시간', u:'ms',  floor:8,   dec:0, noTemp:true },
+  { k:'ignS',     short:'스타터→착화', name:'스타터 → 첫 착화',  sub:'크랭킹 시간',                      u:'초',  floor:0.3, dec:1, key:true },
+  { k:'runS',     short:'스타터→운전', name:'스타터 → 연속 운전', sub:'엔진 폭발음이 이어지기 시작',        u:'초',  floor:0.5, dec:1 },
+  { k:'crankRpm', name:'크랭킹 속도',        sub:'배터리 · 스타터',                   u:'rpm', floor:6,   dec:0, low:true },
+];
+const startNew = r => !r.seed && r.situation==='start' && r.live && r.live.start && r.live.start.found && r.live.start.method===START_METHOD;
+const startOutcome = A => A.outcome || (A.auto==='success' ? 'success' : 'fail');
+function startModel(all, k, tC, before){
+  const item = START_ITEMS.find(x=>x.k===k);
+  const pool = all.filter(r => startNew(r) && startOutcome(r.live.start)==='success' && !r.excludedManual && r.live.start[k]!=null && (!before || r.createdAt < before))
+    .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+  if (pool.length < START_LEARN.minN) return { n: pool.length };
+  const wt = pool.filter(r => r.env && r.env.tempC!=null);
+  const rsd = a => { const m = median(a); return 1.4826 * median(a.map(v => Math.abs(v-m))); };   /* 튀는 값에 덜 끌려가는 흔들림 */
+  if (tC!=null && !item.noTemp && wt.length >= START_LEARN.fitMin){
+    const xs = wt.map(r=>r.env.tempC), ys = wt.map(r=>r.live.start[k]), lo = Math.min(...xs), hi = Math.max(...xs);
+    if (hi - lo >= START_LEARN.fitSpan){
+      const mx = xs.reduce((s,v)=>s+v,0)/xs.length, my = ys.reduce((s,v)=>s+v,0)/ys.length;
+      let sxy=0, sxx=0; for (let i=0;i<xs.length;i++){ sxy += (xs[i]-mx)*(ys[i]-my); sxx += (xs[i]-mx)**2; }
+      const b = sxy/sxx, a = my - b*mx;
+      const res = ys.map((y,i)=>y-(a+b*xs[i])), sd = rsd(res);
+      const tt = Math.max(lo-5, Math.min(hi+5, tC));
+      return { n: wt.length, mean: a + b*tt, sd: Math.max(item.floor, sd), fit: { a, b, lo, hi }, extrap: tC < lo-2 || tC > hi+2 };
+    }
+  }
+  const v = pool.slice(-START_LEARN.window).map(r=>r.live.start[k]);
+  return { n: v.length, mean: median(v), sd: Math.max(item.floor, rsd(v)) };
+}
+function startLevel(item, v, M){
+  if (v==null || !M || M.mean==null) return null;
+  const z = (item.low ? (M.mean - v) : (v - M.mean)) / M.sd;
+  return { z, lv: z >= START_LEARN.sBad ? 'bad' : z >= START_LEARN.sWarn ? 'warn' : 'ok' };
+}
+async function startBase(r){
+  const all = await allRecords(), tC = r.env && r.env.tempC, B = {};
+  for (const it of START_ITEMS) B[it.k] = startModel(all, it.k, tC, r.createdAt);
+  return B;
+}
+const fmtV = (it, v) => v==null ? '—' : it.dec ? (+v).toFixed(it.dec) : String(Math.round(v));
+function baseTxt(it, M){
+  if (!M || M.mean==null) return `평소 값 학습 중 (성공 시동 ${M ? M.n : 0}/${START_LEARN.minN}회)`;
+  return `평소 ${fmtV(it, M.mean)}${it.u==='ms'?' ms':it.u==='rpm'?' rpm':'초'} ±${fmtV(it, M.sd)} · ${M.fit ? `기온 보정 ${M.n}회` : `최근 ${M.n}회`}${M.extrap ? ' · 학습한 기온 밖' : ''}`;
+}
+const LV_CHIP = { ok:'평소와 같음', warn:'주의', bad:'벗어남' };
+
+/* 이전 방법으로 분석된 시동 기록 모두 다시 분석 */
+async function reanalyzeAllStarts(){
+  const list = (await DB.all('records')).filter(r => r.situation==='start' && !(r.live && r.live.start && r.live.start.method===START_METHOD));
+  let ok = 0, i = 0;
+  for (const r of list){
+    busy(true, `시동 기록 다시 분석 ${++i}/${list.length}`); await new Promise(res => setTimeout(res, 30));
+    try{ if (await reanalyzeStart(r)) ok++; }catch(e){}
+  }
+  busy(false);
+  return { ok, total: list.length };
+}
+
+/* 홈: 최근 시동 카드 */
+function startCardEl(all){
+  const recs = all.filter(r => !r.seed && r.situation==='start' && r.meta).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  if (!recs.length) return null;
+  const r = recs[0], A = r.live && r.live.start, tC = r.env && r.env.tempC;
+  const card = el('section',{class:'dcard dstart'});
+  const head = htmlEl('div','dhead', `<span class="dname">${ICO.flame(DC.yel)}최근 시동</span>`);
+  card.append(head, el('div',{class:'dsub',text:`${fmtDate(new Date(r.createdAt))}${tC!=null ? ' · 외기 '+tC.toFixed(1)+' ℃' : ''}`}));
+  const old = all.filter(x => !x.seed && x.situation==='start' && !(x.live && x.live.start && x.live.start.method===START_METHOD)).length;
+  if (!A || !A.found){ card.append(el('div',{class:'dhint',text:'시동 분석 결과가 없습니다.'})); }
+  else if (A.method!==START_METHOD){ card.append(el('div',{class:'dhint',text:'예전 방법으로 분석된 기록입니다. 눌러서 새 방법으로 다시 분석하세요.'})); }
+  else {
+    const oc = startOutcome(A);
+    head.append(pillEl(oc==='success' ? 'ok' : 'bad', oc==='success' ? '시동 성공' : A.auto==='stall' ? '시동 후 꺼짐' : '시동 실패'));
+    let worst = null;
+    const grid = el('div',{class:'dsgrid'});
+    for (const it of START_ITEMS.filter(x=>x.k!=='crankRpm')){
+      const M = startModel(all, it.k, tC, r.createdAt), L = startLevel(it, A[it.k], M);
+      if (L && (L.lv==='bad' || (L.lv==='warn' && worst!=='bad'))) worst = L.lv;
+      grid.append(htmlEl('div', 'dsc' + (it.key ? ' key' : ''), `<span class="dsl">${it.short}</span><b class="num" style="color:${L && L.lv!=='ok' ? LV_COL(L.lv) : '#F2F2F2'}">${A[it.k]!=null ? (it.dec ? decH(A[it.k], it.dec) : Math.round(A[it.k])) : '—'}<small>${it.u}</small></b><em>${M.mean!=null ? '평소 '+fmtV(it, M.mean) : '학습 '+M.n+'/'+START_LEARN.minN}</em>`));
+    }
+    card.append(grid);
+    if (worst) card.append(el('div',{class:'dnote',style:`color:${LV_COL(worst)}`,text: worst==='bad' ? '시동 시간이 평소보다 많이 깁니다. 시동측정 리포트를 확인하세요.' : '시동 시간이 평소보다 조금 깁니다.'}));
+  }
+  if (old) card.append(el('button',{class:'dlink',text:`예전 방법 시동 기록 ${old}개 · 모두 다시 분석 →`,onclick: async e => { e.stopPropagation(); const R = await reanalyzeAllStarts(); toast(`${R.ok}/${R.total}개 다시 분석했습니다${R.ok<R.total ? ' (사운드 없는 기록은 건너뜀)' : ''}`, 3500); renderHome(); }}));
+  card.addEventListener('click', async e => { if (e.target.closest('button')) return; openStartReport(await DB.get('records', r.id) || r, false); });
+  card.style.cursor = 'pointer';
+  return card;
+}
+
+/* 학습 상태: 시동 기록 · 외기 온도 */
+function scatterSVG(pts, fit, xLab, yLab, unit){
+  const W = 340, H = 170, X0 = 36, X1 = 330, Y0 = 10, Y1 = 140;
+  const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
+  let xl = Math.min(...xs, 0), xh = Math.max(...xs, 20), yl = Math.min(...ys), yh = Math.max(...ys); const yp = (yh-yl)*0.15 || 1; yl -= yp; yh += yp;
+  const X = x => X0 + (x-xl)/(xh-xl)*(X1-X0), Y = y => Y1 - (y-yl)/(yh-yl)*(Y1-Y0);
+  const p = [`<rect x="${X0}" y="${Y0}" width="${X1-X0}" height="${Y1-Y0}" fill="#111"/>`];
+  for (let t = Math.ceil(xl/5)*5; t <= xh; t += 5) p.push(`<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${Y0}" y2="${Y1}" stroke="#262626"/><text x="${X(t).toFixed(1)}" y="${Y1+14}" text-anchor="middle" font-size="10" fill="#888">${t}℃</text>`);
+  for (const y of [yl+(yh-yl)*0.2, yl+(yh-yl)*0.5, yl+(yh-yl)*0.8]) p.push(`<text x="${X0-4}" y="${(Y(y)+4).toFixed(1)}" text-anchor="end" font-size="10" fill="#888">${unit==='rpm' || unit==='ms' ? Math.round(y) : y.toFixed(1)}</text>`);
+  if (fit) p.push(`<line x1="${X(xl).toFixed(1)}" y1="${Y(fit.a+fit.b*xl).toFixed(1)}" x2="${X(xh).toFixed(1)}" y2="${Y(fit.a+fit.b*xh).toFixed(1)}" stroke="${DC.yel}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+  for (const q of pts) p.push(`<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="${q.last?5:3.5}" fill="${q.fail ? DC.bad : q.last ? '#fff' : DC.sky}" stroke="#111" stroke-width="1"/>`);
+  p.push(`<text x="${X0}" y="${H-2}" font-size="10" fill="#888">${xLab}</text><text x="${X1}" y="${H-2}" text-anchor="end" font-size="10" fill="#888">${yLab}</text>`);
+  return `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="${yLab}와 외기 온도">${p.join('')}</svg>`;
+}
+function startCsv(recs){
+  const q = v => v==null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g,'""')}"` : String(v);
+  const head = ['측정시각','파일','결과(최종)','결과(앱)','외기℃','방치시간h','방치중최저℃','장소','녹음시작→스타터s','마그네틱→모터ms','스타터→첫착화s','스타터→연속운전s','크랭킹rpm','맥동선명도','끊긴착화','첫공회전rpm','위치고침','분석방법','측정자'];
+  const rows = recs.map(r => { const A = r.live.start, e = r.env || {}, s = r.soak || {};
+    return [fmtDate(new Date(r.createdAt)), r.fileName, startOutcome(A), A.auto, e.tempC, s.hours!=null ? +(+s.hours).toFixed(1) : null, s.minC, siteLabel(e) || e.dong,
+      A.crankStart, A.magMs, A.ignS, A.runS, A.crankRpm, A.crankAc, A.partial, A.after && A.after.firstRpm, A.manual ? 'Y' : '', A.method, r.meta && r.meta.operator].map(q).join(','); });
+  return '﻿' + [head.join(','), ...rows].join('\n');
+}
+async function learnStartSection(all, body){
+  const all2 = all.filter(r => !r.seed && r.situation==='start' && r.meta).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const done = all2.filter(startNew), old = all2.length - done.length;
+  body.append(el('div',{class:'sect'}, '시동 기록 · 외기 온도', el('small',{text:`시동 ${all2.length}회 · 새 방법 분석 ${done.length}회 · 성공 시동으로 평소 값을 배웁니다 (5회부터)`})));
+  if (old) body.append(el('div',{class:'acts'}, el('button',{class:'btn h52',text:`예전 방법 시동 기록 ${old}개 모두 다시 분석`,onclick: async () => { const R = await reanalyzeAllStarts(); toast(`${R.ok}/${R.total}개 다시 분석했습니다${R.ok<R.total ? ' (사운드 없는 기록은 건너뜀)' : ''}`, 3500); renderLearn(); }})));
+  if (!done.length){ body.append(el('p',{class:'hint',text:'새 방법으로 분석된 시동 기록이 아직 없습니다.'})); return; }
+  // 평소 값 (지금 기온 없이: 전체 평균 · 기온 직선)
+  const latestT = (done.find(r=>r.env&&r.env.tempC!=null)||{}).env;
+  for (const it of START_ITEMS){
+    const M = startModel(all, it.k, latestT ? latestT.tempC : null, null);
+    const pts = done.filter(r => r.env && r.env.tempC!=null && r.live.start[it.k]!=null).map((r,i) => ({ x: r.env.tempC, y: r.live.start[it.k], fail: startOutcome(r.live.start)!=='success', last: i===0 }));
+    const card = el('div',{class:'lcard'},
+      el('div',{class:'h'}, el('span',{text: it.name}), el('small',{text: M.mean!=null ? `${M.n}회` : `${M.n}/${START_LEARN.minN}회`})),
+      M.mean!=null ? el('div',{class:'v'}, `${fmtV(it, M.mean)} ± ${fmtV(it, M.sd)}`, el('small',{text: it.u + (M.fit ? ` · 외기 ${latestT.tempC.toFixed(1)} ℃ 기준` : '')})) : el('div',{class:'v'}, '—'),
+      el('p',{text: M.fit ? `외기 1 ℃ 오를 때 ${M.fit.b>=0?'+':''}${fmtV({dec: (it.dec||0)+1}, M.fit.b)} ${it.u} (학습한 기온 ${M.fit.lo.toFixed(1)}~${M.fit.hi.toFixed(1)} ℃) · 점선 = 기온별 평소 값`
+        : M.mean!=null ? '외기 온도가 있는 성공 시동이 8회 넘고 기온 폭이 6 ℃ 넘으면 기온에 맞춘 평소 값을 씁니다.' : '성공 시동이 5회 넘으면 평소 값을 배웁니다.'}));
+    if (pts.length >= 2) card.append(svgEl(scatterSVG(pts, M.fit, '외기 온도', it.name + ' (' + it.u + ')', it.u)));
+    body.append(card);
+  }
+  // 이력 표
+  const tb = el('div',{class:'stbl'});
+  tb.append(htmlEl('div','stbl-h','<span>측정</span><span>℃</span><span>마그<br>ms</span><span>착화<br>초</span><span>운전<br>초</span><span>크랭킹<br>rpm</span>'));
+  for (const r of done.slice(0, 30)){
+    const A = r.live.start, tC = r.env && r.env.tempC, fail = startOutcome(A)!=='success';
+    const cell = it => { const v = A[it.k], L = startLevel(it, v, startModel(all, it.k, tC, r.createdAt)); return `<span style="${L && L.lv!=='ok' ? 'color:'+LV_COL(L.lv)+';font-weight:700' : ''}">${fmtV(it, v)}</span>`; };
+    const row = htmlEl('button','stbl-r' + (fail ? ' fail' : ''), `<span>${fmtDate(new Date(r.createdAt)).slice(5,16)}${fail ? ' 실패' : ''}${A.manual ? ' ✎' : ''}</span><span>${tC!=null ? tC.toFixed(1) : '—'}</span>${START_ITEMS.map(cell).join('')}`);
+    row.addEventListener('click', async () => openStartReport(await DB.get('records', r.id) || r, false));
+    tb.append(row);
+  }
+  body.append(tb, el('p',{class:'hint',text:'색 = 그때까지의 평소 값보다 길거나(시간) 느린(크랭킹 속도) 정도 · ✎ = 위치를 고친 기록 · 줄을 누르면 시동측정 리포트'}));
+  body.append(el('div',{class:'acts'}, el('button',{class:'btn h52',text:'시동 이력 CSV로 저장 (엑셀)',onclick: async () => {
+    const f = new File([startCsv([...done].reverse())], `${EQUIP.code}_${stamp(new Date())}_시동이력.csv`, { type:'text/csv' });
+    await shareFile(f); }})));
+}
+
 /* ---------------- 시동 리포트 화면 ---------------- */
 let startRec = null;
 function startItems(A, outcome, tC){
@@ -2421,7 +2594,7 @@ function renderStart(){
   seg.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) return; saveStartField('outcome', b.dataset.v); });
   body.append(seg);
   // 시동 타임라인 (v0.9.14): 스타터 연결 기준 시간 · 소리 크기 그림 · 위치 고치기
-  body.append(startTimeline(r, A));
+  body.append(startTimeline(r, A, startBaseCache, false));
   // 항목
   body.append(el('div',{class:'sect big'}, '평소 시동과 비교 - 5가지'));
   const lab = { ok:'평소와 같음', warn:'주의', bad:'벗어남', na:'판단 못 함' };
@@ -2459,10 +2632,11 @@ async function saveStartField(k, v){
   cur.live.start[k] = v; cur.updatedAt = new Date().toISOString(); await DB.put('records', cur.id, cur);
   startRec = cur; renderStart();
 }
-let startAudioOk = false;
+let startAudioOk = false, startBaseCache = null;
 async function openStartReport(rec, afterStop){
   if (!afterStop){ busy(true,'시동 분석 확인 중…'); try{ rec = await ensureStartCurrent(rec); }catch(e){} busy(false); }
   startAudioOk = !!(await DB.get('audio', rec.id));
+  try{ startBaseCache = await startBase(rec); }catch(e){ startBaseCache = null; }
   startRec = rec; renderStart();
   $('#btnStartNext').style.display = afterStop ? '' : 'none';
   $('#startBack').style.display = afterStop ? 'none' : '';
@@ -2471,17 +2645,17 @@ async function openStartReport(rec, afterStop){
 }
 /* 시동 타임라인 (v0.9.14) */
 let startPick = null;   /* 'starter' | 'ign' — 그림을 눌러 위치 고치기 */
-function startTimeline(r, A){
+function startTimeline(r, A, base, readOnly){
   const box = el('div',{class:'stl'});
-  const rel = t => t==null ? '—' : (t - A.crankStart).toFixed(1) + '초';
-  const rows = [
-    ['녹음 시작 → 스타터', A.crankStart!=null ? A.crankStart.toFixed(1)+'초' : '—', '작업자마다 다름 · 판단에 쓰지 않음', 'mute'],
-    ['마그네틱 → 모터', A.magMs!=null ? A.magMs+' ms' : '—', '스타터 솔레노이드가 붙은 뒤 피니언이 물려 모터가 도는 데 걸린 시간 (평소 22~44 ms)', ''],
-    ['스타터 → 첫 착화', A.ignS!=null ? A.ignS+'초' : '없음', '크랭킹 시간', 'key'],
-    ['스타터 → 연속 운전', A.runS!=null ? A.runS+'초' : '—', '엔진 폭발음이 이어지기 시작', ''],
-  ];
   box.append(el('div',{class:'cap',style:'margin-top:16px',text:'시동 타임라인 · 스타터 연결부터'}));
-  for (const [k, v, sub, c] of rows) box.append(el('div',{class:'stl-r '+c}, el('span',{}, k, el('small',{text:sub})), el('b',{text:v})));
+  box.append(el('div',{class:'stl-r mute'}, el('span',{}, '녹음 시작 → 스타터', el('small',{text:'작업자마다 다름 · 판단에 쓰지 않음'})), el('b',{text: A.crankStart!=null ? A.crankStart.toFixed(1)+'초' : '—'})));
+  for (const it of START_ITEMS.filter(x => x.k!=='crankRpm')){
+    const v = A[it.k], M = base && base[it.k], L = startLevel(it, v, M);
+    const val = v==null ? (it.k==='ignS' ? '없음' : '—') : it.u==='ms' ? Math.round(v)+' ms' : fmtV(it, v)+'초';
+    const right = el('div',{class:'stl-v'}, el('b',{text: val, style: L && L.lv!=='ok' ? `color:${LV_COL(L.lv)}` : ''}));
+    if (L) right.append(el('i',{class:'chip '+L.lv,text: LV_CHIP[L.lv]}));
+    box.append(el('div',{class:'stl-r'+(it.key?' key':'')}, el('span',{}, it.name, el('small',{text: it.sub}), el('small',{class:'stl-b',text: baseTxt(it, M)})), right));
+  }
   const E = A.env;
   if (E && E.db && E.db.length > 5){
     const W = 340, H = 162, X0 = 30, X1 = 334, Y0 = 8, Y1 = 118, n = E.db.length, tEnd = E.t0 + n*E.step;
@@ -2509,7 +2683,7 @@ function startTimeline(r, A){
     });
     box.append(svg);
     box.append(el('div',{class:'tlk'}, el('span',{},el('i',{style:'background:#55555d'}),'크랭킹'), el('span',{},'세로선: 스타터 · 착화 · 운전'), el('span',{},`가로: 녹음 시각(초)`)));
-    if (startAudioOk){
+    if (startAudioOk && !readOnly){
       const pick = el('div',{class:'seg c2',style:'margin-top:10px'},
         el('button',{'data-v':'starter',class: startPick==='starter'?'sel':'',text:'스타터 위치 고치기'}), el('button',{'data-v':'ign',class: startPick==='ign'?'sel':'',text:'착화 위치 고치기'}));
       pick.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; startPick = startPick===b.dataset.v ? null : b.dataset.v;
@@ -3004,6 +3178,10 @@ async function openDetail(id, focusEnv){   /* v0.9.12: focusEnv — 홈의 "마�
         el('div',{class:'refs'}, el('div',{}, el('span',{text:'크랭킹 속도 '}), el('b',{text: A.crankRpm ? A.crankRpm+' rpm' : '—'})),
           ex!=null ? el('div',{}, el('span',{text:'이 기온 평소 '}), el('b',{text:'약 '+ex+' rpm'})) : null,
           el('div',{}, el('span',{text:'연속 운전 '}), el('b',{text: A.runS!=null ? A.runS+'초' : '—'})))));
+    if (A.found && A.method===START_METHOD){
+      let B = null; try{ B = await startBase(r); }catch(e){}
+      body.append(startTimeline(r, A, B, true), el('p',{class:'hint',style:'margin-top:6px',text:'위치가 틀리면 "시동측정 리포트 보기"에서 고칠 수 있습니다.'}));
+    }
   } else body.append(el('div',{class:'cap',style:'margin-top:18px',text: L.workMedian ? '작업 rpm · 측정 중앙값' : L.idleMedian ? '공회전 rpm · 측정 중앙값' : 'rpm · 측정 중앙값'}));
   if (r.situation!=='start') body.append(el('div',{class:'stat'}, el('div',{}, el('span',{class:'v lg',text: (L.workMedian||L.idleMedian||(!r.situation && L.rpmMedian)) ? Math.round(L.workMedian||L.idleMedian||L.rpmMedian) : '—'}), el('span',{class:'u',text:'rpm'})),
     L.workMedian && L.idleMedian ? el('div',{class:'refs'}, el('div',{}, el('span',{text:'공회전 '}), el('b',{text:Math.round(L.idleMedian)}))) : null));
