@@ -379,6 +379,11 @@ canvas{display:block;width:100%;border:1px solid var(--line);border-radius:12px;
 .imp .fld{margin-top:16px}
 input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:19px;color:var(--fg);outline:none;color-scheme:dark}
 .imptips{margin:18px 0 0;padding-left:20px;font-size:15px;color:var(--soft);line-height:1.6}
+/* 시동 타임라인 (v0.9.14) */
+.stl-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.stl-r span{font-size:17px;font-weight:600}.stl-r small{display:block;font-size:13px;color:var(--soft);font-weight:400;margin-top:2px}
+.stl-r b{font-family:var(--lat);font-size:24px;white-space:nowrap}.stl-r.key b{color:var(--warn);font-size:30px}.stl-r.mute b,.stl-r.mute span{color:var(--mute)}
+.stl-svg{width:100%;height:auto;display:block;margin-top:12px;border-radius:10px;cursor:crosshair}
 </style>
 </head>
 <body>
@@ -414,7 +419,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
     <button data-go="learn"><i>05</i>엔진 학습 상태<em>›</em></button>
     <button data-go="help"><i>06</i>도움말 · 녹음 요령<em>›</em></button>
   </div>
-  <p class="hint" style="margin-top:20px">EngineTALK v0.9.13 · 데이터 추가하기 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
+  <p class="hint" style="margin-top:20px">EngineTALK v0.9.14 · 시동 분석 보완 · 첫 화면 시안 A (rpm 카드) + B·C (저온 카드) · 저장 위치: 이 폰의 브라우저</p>
 </section>
 
 <!-- ============ META (after stop) ============ -->
@@ -672,7 +677,7 @@ input[type=datetime-local]{width:100%;min-height:62px;background:#000;border:1px
    EngineTALK v0.7 — 착륙선 (현장 앱)
    통합설계서: EngineTALK_NOTE_통합설계서.md
    ========================================================= */
-const APP_VERSION = '0.9.13';
+const APP_VERSION = '0.9.14';
 const ANALYSIS_VERSION = 'rt-0.6';
 /* 측정 상황 (v0.6): 고른 상황의 rpm 범위에서만 찾는다. aliasMax: 다른 배수 간격이 이만큼 더 맞으면 "범위 밖" (2026-10-17 녹음으로 정함) */
 const SIT = {
@@ -2140,14 +2145,24 @@ $('#btnRecStop').addEventListener('click', () => { vibrate([40,60,40]); stopReco
 $('#btnRecCancel').addEventListener('click', () => { if (confirm('녹음을 버리고 취소할까요?')) stopRecording(true); });
 
 /* =========================================================
-   시동 분석 (v0.7, 설계서 5.10) — 측정 종료 후 녹음 전체를 한 번에 분석
-   ① 소리 크기(0.25초) : 녹음 시작 1.5초의 바닥 소리보다 10 dB 커지면 스타터 연결
-   ② 크랭킹 속도 : 600~3000 Hz 소리 크기의 맥동 간격 (6기통 → 크랭크 1바퀴에 압축 3회, rpm = 20 / 간격)
-   ③ 운전 확인 : 폭발 하모닉 돌출 점수 (650~1400 rpm 범위, 8 이상이 1초 넘게 이어지면 연속 운전)
-   ④ 착화 : 크랭킹 속도가 1.25배 넘게 오르기 시작한 때 (없으면 연속 운전 1초 전)
-   기준(평소): 정상 시동 3회(10-09, 10-15, 10-17, 외기 약 14 ℃) + 시동 불량 동영상 8개(10-05 분석)
+   시동 분석 v0.9.14 ('start-0.8', 설계서 5.10 보완) — 측정 종료 후 녹음 전체를 한 번에 분석
+   v0.9.13까지는 "녹음 첫 1.5초보다 10 dB 커진 첫 순간"을 크랭킹 시작으로 잡아, 시동 전 경적·공기 배출 소리가 먼저 잡혔다
+   (2026-12-11 재검토: 시동 11회 중 9회, "크랭킹 13~81초"는 실제로는 녹음 시작 → 시동까지의 대기 시간).
+   새 순서 — 가장 확실한 것부터 거꾸로:
+   ① 연속 운전: 폭발 하모닉 돌출 점수 (650~1400 rpm, 8 이상이 1초 넘게) — 그대로
+   ② 착화 끝: 운전 소리 수준(운전 후 3초 중앙값) − 8 dB 아래로 내려가는 곳까지 거꾸로
+   ③ 스타터 연결: 크랭킹 소리 수준(그 앞 0.15~1초 중앙값) − 12 dB 아래로 떨어지는 곳까지 거꾸로, 그 직후 바닥 + 15 dB 첫 10 ms
+   ④ 마그네틱 → 모터: 2 ms 해상도로 바닥 + 10 dB(솔레노이드) / 크랭킹 수준 − 6 dB(피니언 물림·모터) 시각 차 (11회 22~90 ms)
+   ⑤ 첫 착화: 0.11초 중앙값이 크랭킹 평탄 수준(연결 + 0.3~1초)보다 4 dB 넘게 0.2초 이어진 첫 때
+   ⑥ 크랭킹 속도: 스타터 연결 + 0.3초 ~ 착화 − 0.1초, 600~3000 Hz 소리 크기(5 ms) 자기상관 간격 (6기통 → rpm = 20 / 간격)
+   모든 시간은 스타터 연결부터 잰다 → 녹음을 언제 시작했는지, 작업자 차이가 빠진다.
+   시험: 2026-10-19 ~ 12-08 시동 11회 → 스타터 → 운전 1.7~3.7초(중앙값 2.3), 크랭킹 175~221 rpm (외기 온도와 상관 0.87)
    ========================================================= */
-const START_REF = { crankOk:195, crankSlow:170, ignOk:4, ignLate:8, runOk:8, idleFirst:990, trendPct:15, shakeRpm:60, sagPct:5, runThr:8 };
+const START_METHOD = 'start-0.8';
+const START_REF = { crankA:166, crankB:2.9, crankWarn:15, crankBad:30, crankFloor:150, crankOk:195, crankSlow:170,
+  ignOk:4, ignLate:8, runOk:8, idleFirst:990, trendPct:15, shakeRpm:60, sagPct:5, runThr:8 };
+/* 크랭킹 속도 평소 값: 외기 온도에 따라 (2026-12-11 시동 10회 회귀, 3.6~17 ℃, 오차 ±8 rpm) */
+const crankExpect = tC => tC==null ? null : Math.round(START_REF.crankA + START_REF.crankB * Math.max(-10, Math.min(25, tC)));
 function biquad(x, sr, type, f0, q=0.707){
   const w=2*Math.PI*f0/sr, cs=Math.cos(w), al=Math.sin(w)/(2*q); let b0,b1,b2;
   if (type==='hp'){ b0=(1+cs)/2; b1=-(1+cs); b2=(1+cs)/2; } else { b0=(1-cs)/2; b1=1-cs; b2=(1-cs)/2; }
@@ -2155,72 +2170,104 @@ function biquad(x, sr, type, f0, q=0.707){
   for (let i=0;i<x.length;i++){ const v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0; x2=x1; x1=x[i]; y2=y1; y1=v; y[i]=v; }
   return y;
 }
-function analyzeStart(pcm, sr, horns){
+function lvlDb(x, sr, win, from=0, to=x.length){
+  const h = Math.max(1, Math.round(sr*win)), n = Math.floor((to-from)/h), L = new Float32Array(Math.max(0,n));
+  for (let k=0;k<n;k++){ let s=0; const o=from+k*h; for (let i=o;i<o+h;i++) s+=x[i]*x[i]; L[k]=10*Math.log10(s/h+1e-14); }
+  return L;
+}
+function medFilt(a, k){ const h=k>>1, out=new Float32Array(a.length), w=[];
+  for (let i=0;i<a.length;i++){ w.length=0; for (let j=Math.max(0,i-h); j<=Math.min(a.length-1,i+h); j++) w.push(a[j]); w.sort((p,q)=>p-q); out[i]=w[w.length>>1]; } return out; }
+const medOf = (a, i0, i1) => { i0=Math.max(0,Math.floor(i0)); i1=Math.min(a.length,Math.floor(i1)); return i1>i0 ? median(Array.from(a.slice(i0,i1))) : null; };
+/* 압축 맥동 간격 → 크랭킹 rpm (E: 5 ms 소리 크기 dB) */
+function crankFromPulse(E, ef, t0, t1){
+  if (t1 - t0 < 0.8) return null;
+  const seg = Array.from(E.slice(Math.floor(t0*ef), Math.floor(t1*ef))); if (seg.length < 0.8*ef) return null;
+  const m = seg.reduce((s,v)=>s+v,0)/seg.length, z = seg.map(v=>v-m);
+  const ac = L => { let a=0; for (let i=0;i+L<z.length;i++) a+=z[i]*z[i+L]; return a; }, a0 = ac(0)||1e-12;
+  const lo = Math.round(0.04*ef), hi = Math.round(0.2*ef); let bl=lo, bv=-9;
+  for (let L=lo; L<=hi; L++){ const v=ac(L)/a0; if (v>bv){ bv=v; bl=L; } }
+  if (bl<=lo || bl>=hi || bv < 0.12) return null;            /* 검색 범위 끝이거나 맥동이 약하면 "못 잼" (v0.9.13의 308 rpm 문제) */
+  const ym=ac(bl-1)/a0, yp=ac(bl+1)/a0, d=(ym-yp)/(2*(ym-2*bv+yp)||1);
+  return { rpm: 20/((bl+(isFinite(d)&&Math.abs(d)<1?d:0))/ef), ac: +bv.toFixed(2) };
+}
+/* opt: { starter, ign } — 작업자가 리포트에서 고친 위치(초, 녹음 기준) */
+function analyzeStart(pcm, sr, horns, opt={}){
   const dur = pcm.length/sr, hop = 0.25;
   if (dur < 4) return { found:false, reason:'녹음이 너무 짧습니다' };
-  // ② 맥동용 소리 크기 (5 ms)
-  const bp = biquad(biquad(pcm, sr, 'hp', 600), sr, 'lp', 3000), ef = 200, en = Math.floor(sr/ef), E = new Float32Array(Math.floor(pcm.length/en));
-  for (let k=0;k<E.length;k++){ let s=0; for (let i=k*en;i<(k+1)*en;i++) s+=bp[i]*bp[i]; E[k]=10*Math.log10(s/en+1e-18); }
-  const F = [];
-  const bin = sr/FFTN;
+  const bp = biquad(biquad(pcm, sr, 'hp', 600), sr, 'lp', 3000), ef = 200, E = lvlDb(bp, sr, 1/ef);
+  /* ① 0.25초마다: 연속 운전 판정 (폭발 하모닉) */
+  const F = [], bin = sr/FFTN;
   for (let t=1; t<=dur+1e-9; t+=hop){
     const i1 = Math.floor(t*sr);
-    // ① 소리 크기
-    let s=0; for (let i=i1-Math.floor(hop*sr); i<i1; i++) s+=pcm[i]*pcm[i];
-    const lvl = 10*Math.log10(s/(hop*sr)+1e-18);
-    // ② 크랭킹 맥동
-    const e1 = Math.floor(t*ef), e0 = e1-ef, seg = E.slice(Math.max(0,e0), e1); let m=0; for (const v of seg) m+=v; m/=seg.length;
-    const z = seg.map(v=>v-m), ac = lag => { let a=0; for (let i=0;i+lag<z.length;i++) a+=z[i]*z[i+lag]; return a; }, a0 = ac(0)||1e-12;
-    let bl=0, bv=-9; for (let L=Math.ceil(ef/16); L<=Math.floor(ef/5); L++){ const v=ac(L)/a0; if (v>bv){ bv=v; bl=L; } }
-    const ym=ac(bl-1)/a0, yp=ac(bl+1)/a0, d=(ym-yp)/(2*(ym-2*bv+yp)||1), lag=(bl+(isFinite(d)&&Math.abs(d)<1?d:0))/ef;
-    // ③ 운전 확인
     const P = promSpectrum(FFT(pcm.subarray(i1-sr, i1), FFTN, Math.ceil((ANA_FMAX*1.01+15)/bin)), bin);
     let rf=0, rs=-1; for (let f=650/20; f<=1400/20; f+=0.05){ const v=combScore(P,bin,f); if (v>rs){ rs=v; rf=f; } }
     for (let f=rf-0.05; f<=rf+0.05; f+=0.005){ const v=combScore(P,bin,f); if (v>rs){ rs=v; rf=f; } }
     const horn = (horns||[]).some(h => t > h[0] && t-1 < h[1]+0.2);
-    F.push({ t, lvl, crank: 20/lag, ac: bv, run: rs >= START_REF.runThr && !horn, rpm: rf*20, score: rs });
+    F.push({ t, run: rs >= START_REF.runThr && !horn, rpm: rf*20, score: rs });
   }
-  const pct = (a,q) => { const b=[...a].sort((x,y)=>x-y); return b[Math.min(b.length-1, Math.max(0, Math.round(q*(b.length-1))))]; };
-  const bg = pct(F.filter(f=>f.t<=2.5).map(f=>f.lvl), 0.2);
-  const i0 = F.findIndex(f => f.lvl >= bg+10);
-  // 녹음 시작부터 이미 엔진이 돌고 있는 경우
   if (F.slice(0,4).every(f=>f.run)) return { found:false, reason:'녹음을 시작할 때 이미 엔진이 돌고 있었습니다. 키를 돌리기 전에 측정을 시작하세요.' };
-  if (i0 < 0) return { found:false, reason:'스타터·엔진 소리를 찾지 못했습니다 (소리 크기 변화 없음).' };
-  const crankStart = Math.max(0, F[i0].t - hop/2);
-  let k1 = -1; for (let k=i0; k+3<F.length; k++){ if (F[k].run && F[k+1].run && F[k+2].run && F[k+3].run){ k1=k; break; } }
+  let k1 = -1; for (let k=0; k+3<F.length; k++){ if (F[k].run && F[k+1].run && F[k+2].run && F[k+3].run){ k1=k; break; } }
   const runOnset = k1>=0 ? F[k1].t - 0.5 : null;
-  let lastAct = i0; for (let k=i0;k<F.length;k++) if (F[k].lvl >= bg+10 || F[k].run) lastAct = k;
-  const ok = f => f.ac >= 0.25 && f.crank>=100 && f.crank<=320 && !f.run;
-  // 크랭킹 기준 속도: 스타터 연결 직후 0.75~2초 (분석 창 1초가 크랭킹 안에 들어온 구간)
-  const early = F.filter(f => f.t-1 >= crankStart-0.1 && f.t <= crankStart+2.25 && ok(f));
-  const base = early.length ? median(early.map(f=>f.crank)) : null;
-  // 착화: 연속 운전이 있을 때만, 그 2.5초 전부터 크랭킹 속도가 기준의 1.2배 넘게 두 번 연속 오른 때 (없으면 연속 운전 1.5초 전)
-  //       연속 운전이 없으면 착화 없음 (반짝 운전은 아래 "끊긴 착화"로 셈) — 소리 맥동만으로는 실패 녹음에서 헛 착화가 잡혀서
+  /* 소리 크기 10 ms, 0.11초 중앙값 */
+  const L = lvlDb(pcm, sr, 0.01), sm = medFilt(L, 11), N = L.length, floorAll = medOf(sm, 0, N*0.2) ?? -70;
+  let jEnd;                                   /* 크랭킹(+착화 시작) 구간의 끝 = 운전 소리로 넘어간 곳 */
+  if (runOnset!=null){
+    const ir = Math.min(N-1, Math.round(runOnset/0.01)), runLvl = medOf(sm, ir, ir+300);
+    /* 시동 직후 운전 소리가 잠깐 작아지는 곳(0.3초 미만)은 건너뛴다 (2026-11-25 녹음) */
+    let j = ir, below = 0;
+    while (j > 0){ if (sm[j] >= runLvl-8) below = 0; else if (++below >= 30){ j += 29; break; } j--; }
+    jEnd = j;
+  } else {
+    /* 시동 실패: 바닥 + 20 dB 넘게 1초 넘게 이어진 구간 중, 압축 맥동이 있는 구간 → 그중 가장 긴 것 (경적·공기 배출은 맥동이 없다) */
+    const cand = []; let s = -1;
+    for (let i=0;i<=N;i++){ const on = i<N && sm[i] > floorAll+20;
+      if (on && s<0) s = i; if (!on && s>=0){ if (i-s >= 100) cand.push([s,i]); s = -1; } }
+    for (const c of cand) c.pulse = !!crankFromPulse(E, ef, c[0]*0.01+0.3, c[1]*0.01-0.1);
+    const pool = cand.some(c=>c.pulse) ? cand.filter(c=>c.pulse) : cand;
+    let best = null; for (const c of pool) if (!best || c[1]-c[0] > best[1]-best[0]) best = c;
+    if (!best) return { found:false, reason:'스타터·엔진 소리를 찾지 못했습니다 (크게 이어진 소리가 없음).', method:START_METHOD };
+    jEnd = best[1]-1;
+  }
+  const crankLvl = medOf(sm, jEnd-100, jEnd-15) ?? medOf(sm, jEnd-40, jEnd);
+  let k = jEnd-15; while (k > 0 && sm[k] > crankLvl-12) k--;
+  const floor = medOf(L, k-100, k-5) ?? floorAll;
+  let iOn = null; for (let i=Math.max(0,k-20); i<jEnd; i++) if (L[i] > floor+15){ iOn = i; break; }
+  if (iOn==null) iOn = k+1;
+  let starter = iOn*0.01;
+  if (opt.starter!=null) starter = opt.starter;
+  /* ④ 마그네틱 → 모터 (2 ms) */
+  let magMs = null;
+  { const a = Math.max(0, Math.floor((starter-0.2)*sr)), e2 = lvlDb(pcm, sr, 0.002, a, Math.min(pcm.length, a+Math.floor(0.6*sr)));
+    const fl2 = medOf(e2, 0, 60); let tm=null, tM=null;
+    for (let i=0;i<e2.length;i++){ if (tm==null && e2[i] > fl2+10) tm=i; if (tM==null && e2[i] > crankLvl-6){ tM=i; break; } }
+    if (tm!=null && tM!=null && tM>=tm && (tM-tm)*2 <= 300) magMs = (tM-tm)*2;
+    if (opt.starter==null && tm!=null) starter = a/sr + tm*0.002;   /* 스타터 연결 = 마그네틱 첫 상승 */
+  }
+  /* ⑤ 첫 착화 */
+  const i0 = Math.round(starter/0.01), plateau = medOf(sm, i0+30, Math.min(i0+100, jEnd));
   let ign = null;
-  if (base && runOnset!=null){
-    for (let k=0; k<F.length-1; k++){ const f=F[k], g=F[k+1];
-      if (f.t-1 < crankStart+0.5 || f.t-0.5 < runOnset-2.5) continue;
-      if (runOnset!=null && f.t-0.5 > runOnset) break;
-      if (f.ac>=0.25 && g.ac>=0.25 && f.crank>1.2*base && g.crank>1.2*base && f.crank<=400 && g.crank<=400){ ign = f.t-0.5; break; } }
+  if (opt.ign!=null) ign = opt.ign;
+  else if (runOnset!=null && plateau!=null){
+    for (let i=i0+30; i<Math.min(N-20, jEnd+80); i++){ let ok = true; for (let q=0;q<20;q++) if (!(sm[i+q] > plateau+4)){ ok=false; break; } if (ok){ ign = i*0.01; break; } }
+    if (ign==null) ign = jEnd*0.01;
   }
-  if (ign==null && runOnset!=null) ign = Math.max(crankStart+0.5, runOnset-1.5);
-  const crankEnd = ign!=null ? ign : F[lastAct].t;
-  const cr = F.filter(f => f.t-1 >= crankStart-0.1 && f.t <= crankEnd+0.25 && ok(f));
-  const crankRpm = cr.length ? median(cr.map(f=>f.crank)) : base;
-  const crankDur = Math.max(0, crankEnd - crankStart);
+  const crankEnd = ign!=null ? ign : jEnd*0.01;
+  const crankDur = Math.max(0, crankEnd - starter);
+  /* ⑥ 크랭킹 속도 · 크랭킹 중 변화 */
+  const cr = crankFromPulse(E, ef, starter+0.3, crankEnd-0.1);
   let trend = null;
-  if (cr.length >= 8 && crankDur >= 3){
-    const n3 = Math.max(2, Math.floor(cr.length/3)), a = median(cr.slice(0,n3).map(f=>f.crank)), b = median(cr.slice(-n3).map(f=>f.crank));
-    trend = { first: Math.round(a), last: Math.round(b), pct: +((b/a-1)*100).toFixed(1) };
+  if (crankDur >= 3){
+    const w = Math.max(1, (crankEnd-0.1-(starter+0.3))/3);
+    const a = crankFromPulse(E, ef, starter+0.3, starter+0.3+w), b = crankFromPulse(E, ef, crankEnd-0.1-w, crankEnd-0.1);
+    if (a && b) trend = { first: Math.round(a.rpm), last: Math.round(b.rpm), pct: +((b.rpm/a.rpm-1)*100).toFixed(1) };
   }
-  // 끊긴 착화: 연속 운전 전(또는 실패)에 0.5초 이상 반짝 운전한 구간 수
+  /* 끊긴 착화: 스타터 연결 뒤, 연속 운전 전에 0.5초 이상 반짝 운전한 구간 수 */
   let partial=0, runLen=0;
-  for (let k=i0;k<F.length;k++){
-    if (runOnset!=null && F[k].t-0.5 >= runOnset) break;
-    if (F[k].run) runLen++; else { if (runLen>=2) partial++; runLen=0; }
-  }
+  for (const f of F){ if (f.t-1 < starter) continue;
+    if (runOnset!=null && f.t-0.5 >= runOnset) break;
+    if (f.run) runLen++; else { if (runLen>=2) partial++; runLen=0; } }
   if (runOnset==null && runLen>=2) partial++;
-  // 운전 후
+  /* 운전 후 */
   let after = null, stalled = false;
   if (runOnset!=null){
     const R = F.filter(f => f.t-0.5 >= runOnset);
@@ -2229,41 +2276,76 @@ function analyzeStart(pcm, sr, horns){
     stalled = (dur - lastRun > 3) && runFrac < 0.6;
     const w = R.filter(f => f.run && f.t-0.5 <= runOnset+6).map(f=>f.rpm);
     if (w.length >= 4){
+      const pct = (a,q) => { const b=[...a].sort((x,y)=>x-y); return b[Math.min(b.length-1, Math.max(0, Math.round(q*(b.length-1))))]; };
       const first = median(w.slice(0, Math.min(8,w.length)));
       const tail = w.slice(Math.floor(w.length*2/3)), head = w.slice(0, Math.max(2,Math.floor(w.length/3)));
       after = { firstRpm: Math.round(first), shake: Math.round(pct(w,0.9)-pct(w,0.1)), sagPct: +((median(tail)/median(head)-1)*100).toFixed(1),
                 runFor: +(Math.min(dur, lastRun) - runOnset).toFixed(1) };
     }
   }
-  const crankEndAll = runOnset!=null ? runOnset : F[lastAct].t;
+  /* 리포트 그림용 소리 크기 (0.1초, 스타터 3초 전 ~ 운전 4초 뒤) */
+  const v0 = Math.max(0, starter-3), v1 = Math.min(dur, (runOnset!=null ? Math.max(runOnset, crankEnd) : crankEnd)+4);
+  const env = []; for (let t=v0; t<v1-0.05; t+=0.1){ const m = medOf(L, t/0.01, t/0.01+10); env.push(m==null ? null : +m.toFixed(1)); }
   const okRun = runOnset!=null && !stalled && (dur - runOnset) >= 3;
   return {
-    found:true, auto: okRun ? 'success' : (runOnset!=null && stalled ? 'stall' : 'fail'),
-    bgDb: +bg.toFixed(1), crankStart: +crankStart.toFixed(2), crankEnd: +crankEnd.toFixed(2), crankDur: +crankDur.toFixed(1), activeEnd: +crankEndAll.toFixed(2),
-    crankRpm: crankRpm ? Math.round(crankRpm) : null, trend, ignS: ign!=null ? +(ign-crankStart).toFixed(1) : null,
-    runS: runOnset!=null ? +(runOnset-crankStart).toFixed(1) : null, runOnset: runOnset!=null ? +runOnset.toFixed(2) : null,
-    partial, after, stalled, dur:+dur.toFixed(1), method:'start-0.7',
+    found:true, auto: okRun ? 'success' : (runOnset!=null && stalled ? 'stall' : 'fail'), method: START_METHOD,
+    floorDb: +floor.toFixed(1), crankDb: +crankLvl.toFixed(1),
+    crankStart: +starter.toFixed(2), crankEnd: +crankEnd.toFixed(2), crankDur: +crankDur.toFixed(1), activeEnd: +(runOnset!=null ? runOnset : jEnd*0.01).toFixed(2),
+    magMs, crankRpm: cr ? Math.round(cr.rpm) : null, crankAc: cr ? cr.ac : null, trend,
+    ignS: ign!=null ? +(ign-starter).toFixed(1) : null, ignAt: ign!=null ? +ign.toFixed(2) : null,
+    runS: runOnset!=null ? +(runOnset-starter).toFixed(1) : null, runOnset: runOnset!=null ? +runOnset.toFixed(2) : null,
+    partial, after, stalled, dur:+dur.toFixed(1),
+    manual: (opt.starter!=null || opt.ign!=null) ? { starter: opt.starter ?? null, ign: opt.ign ?? null } : null,
+    env: { t0: +v0.toFixed(2), step: 0.1, db: env },
   };
+}
+/* 저장된 시동 녹음을 새 방법으로 다시 분석 (작업자가 고른 결과 · 배기 연기 · 고친 위치는 그대로) */
+async function reanalyzeStart(rec, opt){
+  const a = await DB.get('audio', rec.id); if (!a || !a.blob) return null;
+  const pc = wavPcm(await a.blob.arrayBuffer()); if (!pc) return null;
+  pc.pcm = new Float32Array(pc.n); for (let i=0;i<pc.n;i++) pc.pcm[i] = pc.i16[i*pc.ch] / 32768;
+  const old = (rec.live && rec.live.start) || {};
+  const keep = { outcome: old.outcome, smoke: old.smoke };
+  const man = opt || old.manual || {};
+  let A; try{ A = analyzeStart(pc.pcm, pc.sr, rec.live && rec.live.horns, man); }catch(e){ A = { found:false, reason:'분석 중 오류: '+e.message, method:START_METHOD }; }
+  for (const k in keep) if (keep[k]!=null) A[k] = keep[k];
+  if (old.found && old.method !== START_METHOD) A.prev = { method: old.method || 'start-0.7', crankStart: old.crankStart, crankDur: old.crankDur, ignS: old.ignS, crankRpm: old.crankRpm };
+  else if (old.prev) A.prev = old.prev;
+  A.reanalyzedAt = new Date().toISOString();
+  const cur = await DB.get('records', rec.id) || rec;
+  cur.live = cur.live || {}; cur.live.start = A; cur.hasAudio = true; cur.updatedAt = new Date().toISOString();
+  await DB.put('records', cur.id, cur);
+  return cur;
+}
+/* 예전 방법으로 분석된 시동 기록이면 열 때 자동으로 다시 분석 */
+async function ensureStartCurrent(rec){
+  const A = rec && rec.live && rec.live.start;
+  if (!rec || rec.situation!=='start' || (A && A.method===START_METHOD)) return rec;
+  const cur = await reanalyzeStart(rec);
+  if (cur){ toast('새 시동 분석 방법으로 다시 분석했습니다', 2500); return cur; }
+  return rec;
 }
 
 /* ---------------- 시동 리포트 화면 ---------------- */
 let startRec = null;
-function startItems(A, outcome){
+function startItems(A, outcome, tC){
   const S = START_REF, it = [];
-  // 1. 배터리·스타터 (크랭킹 속도)
-  if (A.crankRpm==null) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'na', v:'—', ref:'평소 195~225 rpm', p: A.crankDur < 0.8 ? '크랭킹이 너무 짧아 속도를 재지 못했습니다.' : '압축 맥동을 찾지 못해 속도를 재지 못했습니다. 폰을 엔진 가까이(50 cm~1 m) 두세요.' });
-  else if (A.crankRpm < S.crankSlow) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'bad', v:A.crankRpm, u:'rpm', ref:'평소 195~225 rpm · 느림 기준 170 이하', p:'크랭킹이 평소보다 느립니다. 배터리 전압·스타터·케이블 쪽 신호입니다. 영하에서는 차가운 엔진오일 때문에 느릴 수도 있습니다.' });
-  else if (A.crankRpm < S.crankOk) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'warn', v:A.crankRpm, u:'rpm', ref:'평소 195~225 rpm · 느림 기준 170 이하', p:'평소보다 조금 느립니다. 다음 시동에서도 이 정도면 배터리 상태를 확인하세요.' });
-  else it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'ok', v:A.crankRpm, u:'rpm', ref:'평소 195~225 rpm', p:'크랭킹 속도는 평소 범위입니다. 배터리·스타터 쪽 신호는 없습니다.' });
+  // 1. 배터리·스타터 (크랭킹 속도) — v0.9.14: 외기 온도에 맞춘 평소 값 (추울수록 느림)
+  const exp = crankExpect(tC), refTxt = exp!=null ? `외기 ${tC.toFixed(1)} ℃의 평소 약 ${exp} rpm (±${S.crankWarn}) · 시동 10회 기준` : '평소 195~225 rpm (상온) · 외기 온도 없음';
+  const lowWarn = exp!=null ? exp - S.crankWarn : S.crankOk, lowBad = exp!=null ? Math.max(S.crankFloor, exp - S.crankBad) : S.crankSlow;
+  if (A.crankRpm==null) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'na', v:'—', ref:refTxt, p: A.crankDur < 1.2 ? '크랭킹이 너무 짧아 속도를 재지 못했습니다.' : '압축 맥동이 또렷하지 않아 속도를 재지 못했습니다. 폰을 엔진 가까이(50 cm~1 m) 두세요.' });
+  else if (A.crankRpm < lowBad) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'bad', v:A.crankRpm, u:'rpm', ref:refTxt, p:'크랭킹이 이 기온의 평소보다 많이 느립니다. 배터리 전압·스타터·케이블 쪽 신호입니다.' });
+  else if (A.crankRpm < lowWarn) it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'warn', v:A.crankRpm, u:'rpm', ref:refTxt, p:'이 기온의 평소보다 조금 느립니다. 다음 시동에서도 이 정도면 배터리 상태를 확인하세요.' });
+  else it.push({ k:'배터리 · 스타터', sub:'크랭킹 속도', st:'ok', v:A.crankRpm, u:'rpm', ref:refTxt, p: exp!=null ? '이 기온의 평소 범위입니다. 배터리·스타터 쪽 신호는 없습니다.' : '크랭킹 속도는 평소 범위입니다.' });
   // 2. 크랭킹 중 속도 변화
   if (!A.trend) it.push({ k:'크랭킹 중 속도 변화', sub:'처음 → 끝', st:'na', v:'—', ref:'크랭킹 3초 이상일 때 판단', p: A.crankDur < 3 ? `크랭킹이 ${A.crankDur}초로 짧아 판단하지 않습니다 (빨리 걸린 시동은 정상).` : '맥동이 고르지 않아 판단하지 못했습니다.' });
   else if (A.trend.pct <= -S.trendPct) it.push({ k:'크랭킹 중 속도 변화', sub:'처음 → 끝', st:'bad', v:`${A.trend.first} → ${A.trend.last}`, u:'rpm', ref:`${A.trend.pct}% · 기준 ±15%`, p:'크랭킹하는 동안 점점 느려졌습니다. 배터리가 버티지 못하는 모습입니다. 더 돌리지 말고 배터리를 보호하세요.' });
   else if (A.trend.pct >= S.trendPct) it.push({ k:'크랭킹 중 속도 변화', sub:'처음 → 끝', st:'warn', v:`${A.trend.first} → ${A.trend.last}`, u:'rpm', ref:`+${A.trend.pct}% · 기준 ±15%`, p:'크랭킹하는 동안 점점 빨라졌습니다. 배터리 문제가 아니라 차가운 엔진오일이 풀리는 모습입니다(혹한 사례 IMG_3335와 같은 모양).' });
   else it.push({ k:'크랭킹 중 속도 변화', sub:'처음 → 끝', st:'ok', v:`${A.trend.first} → ${A.trend.last}`, u:'rpm', ref:`${A.trend.pct>0?'+':''}${A.trend.pct}% · 기준 ±15%`, p:'크랭킹하는 동안 속도가 일정했습니다.' });
   // 3. 착화
-  if (A.ignS==null) it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st: A.crankDur >= S.ignLate ? 'bad' : 'warn', v:'없음', ref:`평소 1.6~3.4초 · 경보 기준 ${S.ignLate}초`, p: A.crankDur >= S.ignLate ? `${A.crankDur}초 동안 크랭킹했지만 착화가 없었습니다.` : `${A.crankDur}초 크랭킹하는 동안 착화가 없었습니다.` });
-  else if (A.ignS <= S.ignOk) it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st:'ok', v:'약 '+A.ignS, u:'초', ref:'평소 1.6~3.4초 · ±0.5초 정도 오차', p:'평소처럼 빨리 착화했습니다.' });
-  else it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st: A.ignS > S.ignLate ? 'bad' : 'warn', v:'약 '+A.ignS, u:'초', ref:`평소 1.6~3.4초 · 경보 기준 ${S.ignLate}초`, p:'평소보다 늦게 착화했습니다. 연료 공급(에어 유입, 필터) 또는 냉간 영향일 수 있습니다.' });
+  if (A.ignS==null) it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st: A.crankDur >= S.ignLate ? 'bad' : 'warn', v:'없음', ref:`평소 1.6~3.7초 (시동 11회) · 경보 기준 ${S.ignLate}초`, p: A.crankDur >= S.ignLate ? `${A.crankDur}초 동안 크랭킹했지만 착화가 없었습니다.` : `${A.crankDur}초 크랭킹하는 동안 착화가 없었습니다.` });
+  else if (A.ignS <= S.ignOk) it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st:'ok', v:'약 '+A.ignS, u:'초', ref:'평소 1.6~3.7초 (시동 11회)', p:'평소처럼 빨리 착화했습니다.' });
+  else it.push({ k:'착화', sub:'스타터 연결 → 첫 착화', st: A.ignS > S.ignLate ? 'bad' : 'warn', v:'약 '+A.ignS, u:'초', ref:`평소 1.6~3.7초 (시동 11회) · 경보 기준 ${S.ignLate}초`, p:'평소보다 늦게 착화했습니다. 연료 공급(에어 유입, 필터) 또는 냉간 영향일 수 있습니다.' });
   // 4. 연료 공급 패턴
   const fuel = [];
   if (A.partial) fuel.push(`끊어진 착화 ${A.partial}번`);
@@ -2274,8 +2356,8 @@ function startItems(A, outcome){
   else if (A.ignS==null) it.push({ k:'연료 공급 패턴', sub:'끊긴 착화 · 흔들림 · 처짐', st:'na', v:'—', ref:'착화가 없어 판단 못 함', p:'착화가 한 번도 없어 연료 공급의 고르기는 판단할 수 없습니다. 아래 "배기 연기"를 고르면 안내가 정확해집니다.' });
   else it.push({ k:'연료 공급 패턴', sub:'끊긴 착화 · 흔들림 · 처짐', st:'ok', v:'없음', ref:`흔들림 기준 ${S.shakeRpm} rpm · 처짐 기준 −${S.sagPct}%`, p:'끊긴 착화나 시동 직후 흔들림·처짐이 없었습니다.' });
   // 5. 시동 후 안정
-  if (A.runS==null || !A.after) it.push({ k:'시동 후 안정', sub:'스타터 연결 → 연속 운전', st:'na', v:'—', ref:'평소 4~7.5초 · 첫 공회전 약 990 rpm', p: outcome==='success' ? '운전 구간이 짧아 판단하지 못했습니다. 시동 후 10초 이상 녹음하세요.' : '엔진이 연속 운전으로 넘어가지 않았습니다.' });
-  else it.push({ k:'시동 후 안정', sub:'스타터 연결 → 연속 운전', st: A.runS > S.runOk ? 'warn' : 'ok', v:A.runS, u:'초', ref:`평소 4~7.5초 · 첫 공회전 ${A.after.firstRpm} rpm (평소 약 990 → 910)`, p: A.runS > S.runOk ? '연속 운전까지 평소보다 오래 걸렸습니다.' : '평소처럼 안정되었습니다.' });
+  if (A.runS==null || !A.after) it.push({ k:'시동 후 안정', sub:'스타터 연결 → 연속 운전', st:'na', v:'—', ref:'평소 3.5~6초 · 첫 공회전 약 990 rpm', p: outcome==='success' ? '운전 구간이 짧아 판단하지 못했습니다. 시동 후 10초 이상 녹음하세요.' : '엔진이 연속 운전으로 넘어가지 않았습니다.' });
+  else it.push({ k:'시동 후 안정', sub:'스타터 연결 → 연속 운전', st: A.runS > S.runOk ? 'warn' : 'ok', v:A.runS, u:'초', ref:`평소 3.5~6초 · 첫 공회전 ${A.after.firstRpm} rpm (평소 약 990 → 910)`, p: A.runS > S.runOk ? '연속 운전까지 평소보다 오래 걸렸습니다.' : '평소처럼 안정되었습니다.' });
   return it;
 }
 function startTodo(A, outcome, smoke){
@@ -2338,23 +2420,13 @@ function renderStart(){
     el('button',{'data-v':'success',class: outcome==='success'?'sel':'',text:'시동 성공'}), el('button',{'data-v':'fail',class: outcome==='fail'?'sel':'',text:'시동 실패'}));
   seg.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) return; saveStartField('outcome', b.dataset.v); });
   body.append(seg);
-  // 시간 막대
-  const T = A.dur, wpct = x => Math.max(0, x/T*100);
-  const segs = [['w', A.crankStart]];
-  const act = (A.activeEnd!=null ? A.activeEnd : A.crankEnd) - A.crankStart;
-  if (A.ignS!=null){ segs.push(['c', A.ignS]); segs.push(['g', Math.max(0.3,(A.runS!=null ? A.runS : act)-A.ignS)]); }
-  else segs.push(['c', A.crankDur]);
-  const used = segs.reduce((s,x)=>s+x[1],0);
-  segs.push([A.runOnset!=null ? (A.stalled?'x':'r') : 'w', Math.max(0, T-used)]);
-  body.append(el('div',{class:'tl'}, ...segs.map(([c,w])=>el('i',{class:c,style:`width:${wpct(w)}%`}))));
-  body.append(el('div',{class:'tlk'}, el('span',{},el('i',{style:'background:#1a1a1e;border:1px solid var(--line)'}),'대기'), el('span',{},el('i',{style:'background:#55555d'}),`크랭킹 ${A.crankDur}초`),
-    A.ignS!=null ? el('span',{},el('i',{style:'background:var(--warn)'}),'착화 → 회전 상승') : null,
-    A.runOnset!=null ? el('span',{},el('i',{style:'background:#fff'}),'운전') : null, el('span',{},`전체 ${T}초`)));
+  // 시동 타임라인 (v0.9.14): 스타터 연결 기준 시간 · 소리 크기 그림 · 위치 고치기
+  body.append(startTimeline(r, A));
   // 항목
   body.append(el('div',{class:'sect big'}, '평소 시동과 비교 - 5가지'));
   const lab = { ok:'평소와 같음', warn:'주의', bad:'벗어남', na:'판단 못 함' };
   let no = 0;
-  for (const x of startItems(A, outcome)){ no++;
+  for (const x of startItems(A, outcome, r.env && r.env.tempC)){ no++;
     body.append(el('div',{class:'sitem'},
       el('div',{class:'h'}, el('span',{}, el('i',{class:'n',text:String(no)}), x.k, el('small',{text:x.sub})), el('b',{class:'chip '+x.st,text:lab[x.st]})),
       el('div',{class:'v'}, String(x.v), x.u ? el('small',{text:x.u}) : null), el('div',{class:'ref',text:x.ref}), el('p',{text:x.p})));
@@ -2369,24 +2441,85 @@ function renderStart(){
   const td = startTodo(A, outcome, A.smoke);
   body.append(el('div',{class:'todo '+td.cls}, el('h3',{text:td.title}), el('ol',{}, ...td.list.map(t=>el('li',{text:t})))));
   // 아직 알 수 없는 것
-  const unk = ['평소 기준은 외기 약 14 ℃의 정상 시동 3회와 시동 불량 동영상 8개입니다. 횟수가 적어 경보선(크랭킹 170 rpm, 착화 8초)은 임시값입니다.',
+  const unk = ['평소 기준은 MTT01 정상 시동 11회(외기 3.6~17 ℃)와 시동 불량 동영상 8개입니다. 횟수가 적어 경보선(크랭킹 속도 평소 −15·−30 rpm, 착화 8초)은 임시값이고, 3 ℃보다 추운 날의 크랭킹 속도는 늘려 잡은 값입니다.',
     '소리만으로는 연료 쪽 원인(에어 유입 · 필터 막힘 · 펌프 · 압축 온도 부족)을 하나로 정하지 못합니다.',
     '실린더별 압축 상태와 196 Hz 소리의 의미는 판단하지 않습니다.'];
   const tC = r.env && r.env.tempC;
-  if (tC!=null && tC < 5) unk.unshift(`오늘 기온 ${tC.toFixed(1)} ℃: 추운 날의 정상 시동 기준이 아직 없어, 상온 기준과 비교한 결과입니다.`);
+  if (tC!=null && tC < 3) unk.unshift(`오늘 기온 ${tC.toFixed(1)} ℃: 3 ℃보다 추운 날의 정상 시동 기록이 아직 없어, 크랭킹 속도 평소 값은 늘려 잡은 값입니다.`);
   body.append(el('div',{class:'sect'}, '아직 알 수 없는 것', el('small',{text:'데이터가 더 쌓여야 판단할 수 있는 부분'})), el('ul',{class:'unk'}, ...unk.map(t=>el('li',{text:t}))));
+  const info = [`분석 방법 ${A.method || 'start-0.7'}` + (A.reanalyzedAt ? ` · 다시 분석 ${fmtDate(new Date(A.reanalyzedAt))}` : '')];
+  if (A.prev) info.push(`이전 방법(${A.prev.method}) 결과: 크랭킹 시작 녹음 ${A.prev.crankStart}초, 크랭킹 ${A.prev.crankDur}초, 착화 ${A.prev.ignS!=null ? A.prev.ignS+'초' : '없음'}, 크랭킹 속도 ${A.prev.crankRpm ?? '—'} rpm — 시동 전 경적 등을 크랭킹 시작으로 잡던 방법입니다.`);
+  for (const t of info) body.append(el('p',{class:'hint',style:'margin-top:10px',text:t}));
+  if (startAudioOk) body.append(el('div',{class:'acts'}, el('button',{class:'btn h52',text: A.manual ? '고친 위치 지우고 다시 분석' : '다시 분석',onclick: async () => {
+    busy(true,'시동 다시 분석 중…'); const cur = await reanalyzeStart(await DB.get('records', r.id) || r, {}); busy(false);
+    if (cur){ startRec = cur; renderStart(); toast('다시 분석했습니다'); } else toast('이 기기에 사운드가 없어 다시 분석할 수 없습니다', 3000); }})));
 }
 async function saveStartField(k, v){
   const cur = await DB.get('records', startRec.id); if (!cur || !cur.live || !cur.live.start) return;
   cur.live.start[k] = v; cur.updatedAt = new Date().toISOString(); await DB.put('records', cur.id, cur);
   startRec = cur; renderStart();
 }
-function openStartReport(rec, afterStop){
+let startAudioOk = false;
+async function openStartReport(rec, afterStop){
+  if (!afterStop){ busy(true,'시동 분석 확인 중…'); try{ rec = await ensureStartCurrent(rec); }catch(e){} busy(false); }
+  startAudioOk = !!(await DB.get('audio', rec.id));
   startRec = rec; renderStart();
   $('#btnStartNext').style.display = afterStop ? '' : 'none';
   $('#startBack').style.display = afterStop ? 'none' : '';
   $('#startDel').style.display = afterStop ? '' : 'none';
   if (afterStop){ navStack.length = 1; } go('start');
+}
+/* 시동 타임라인 (v0.9.14) */
+let startPick = null;   /* 'starter' | 'ign' — 그림을 눌러 위치 고치기 */
+function startTimeline(r, A){
+  const box = el('div',{class:'stl'});
+  const rel = t => t==null ? '—' : (t - A.crankStart).toFixed(1) + '초';
+  const rows = [
+    ['녹음 시작 → 스타터', A.crankStart!=null ? A.crankStart.toFixed(1)+'초' : '—', '작업자마다 다름 · 판단에 쓰지 않음', 'mute'],
+    ['마그네틱 → 모터', A.magMs!=null ? A.magMs+' ms' : '—', '스타터 솔레노이드가 붙은 뒤 피니언이 물려 모터가 도는 데 걸린 시간 (평소 22~44 ms)', ''],
+    ['스타터 → 첫 착화', A.ignS!=null ? A.ignS+'초' : '없음', '크랭킹 시간', 'key'],
+    ['스타터 → 연속 운전', A.runS!=null ? A.runS+'초' : '—', '엔진 폭발음이 이어지기 시작', ''],
+  ];
+  box.append(el('div',{class:'cap',style:'margin-top:16px',text:'시동 타임라인 · 스타터 연결부터'}));
+  for (const [k, v, sub, c] of rows) box.append(el('div',{class:'stl-r '+c}, el('span',{}, k, el('small',{text:sub})), el('b',{text:v})));
+  const E = A.env;
+  if (E && E.db && E.db.length > 5){
+    const W = 340, H = 162, X0 = 30, X1 = 334, Y0 = 8, Y1 = 118, n = E.db.length, tEnd = E.t0 + n*E.step;
+    const X = t => X0 + (t - E.t0)/(tEnd - E.t0)*(X1 - X0), Y = d => Y0 + (Math.max(-90, Math.min(0, d)) / -90)*(Y1 - Y0);
+    const p = [`<rect x="${X0}" y="${Y0}" width="${X1-X0}" height="${Y1-Y0}" fill="#111"/>`];
+    if (A.crankStart!=null) p.push(`<rect x="${X(A.crankStart).toFixed(1)}" y="${Y0}" width="${Math.max(0,X(A.ignAt ?? A.crankEnd)-X(A.crankStart)).toFixed(1)}" height="${Y1-Y0}" fill="#55555d" fill-opacity=".35"/>`);
+    for (const d of [-20,-40,-60,-80]) p.push(`<line x1="${X0}" x2="${X1}" y1="${Y(d)}" y2="${Y(d)}" stroke="#2a2a2e"/><text x="${X0-4}" y="${Y(d)+4}" text-anchor="end" font-size="10" fill="#777">${d}</text>`);
+    const pts = E.db.map((d,i) => d==null ? null : `${X(E.t0 + (i+0.5)*E.step).toFixed(1)},${Y(d).toFixed(1)}`).filter(Boolean).join(' ');
+    p.push(`<polyline points="${pts}" fill="none" stroke="#e0e0e0" stroke-width="1.6" stroke-linejoin="round"/>`);
+    const mk = (t, col, lab, dy) => { if (t==null || t < E.t0 || t > tEnd) return; const x = X(t).toFixed(1);
+      p.push(`<line x1="${x}" x2="${x}" y1="${Y0}" y2="${Y1}" stroke="${col}" stroke-width="2"/><text x="${x}" y="${Y1+14+dy}" text-anchor="middle" font-size="11" font-weight="700" fill="${col}">${lab}</text>`); };
+    mk(A.crankStart, '#f6d303', '스타터', 0); mk(A.ignAt, '#ff8a3d', '착화', 0); mk(A.runOnset, '#7BD88F', '운전', A.ignAt!=null && Math.abs(X(A.runOnset)-X(A.ignAt)) < 34 ? 13 : 0);
+    for (let t = Math.ceil(E.t0); t < tEnd; t++) if ((t - Math.ceil(E.t0)) % 2 === 0) p.push(`<text x="${X(t).toFixed(1)}" y="${H-2}" text-anchor="middle" font-size="9" fill="#666">${t}s</text>`);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class','stl-svg'); svg.setAttribute('role','img');
+    svg.setAttribute('aria-label','시동 소리 크기 그림: 스타터 연결, 첫 착화, 연속 운전 표시'); svg.innerHTML = p.join('');
+    svg.addEventListener('click', async e => {
+      if (!startPick) return;
+      const rc = svg.getBoundingClientRect(), x = (e.clientX - rc.left)/rc.width*W;
+      const t = +(E.t0 + (Math.max(X0, Math.min(X1, x)) - X0)/(X1-X0)*(tEnd - E.t0)).toFixed(2);
+      const man = { ...(A.manual || {}) }; man[startPick] = t; if (startPick==='starter' && man.ign!=null && man.ign <= t) man.ign = null;
+      startPick = null; busy(true,'고친 위치로 다시 계산 중…');
+      const cur = await reanalyzeStart(await DB.get('records', r.id) || r, man); busy(false);
+      if (cur){ startRec = cur; renderStart(); toast('고친 위치로 다시 계산했습니다'); } else toast('이 기기에 사운드가 없어 고칠 수 없습니다', 3000);
+    });
+    box.append(svg);
+    box.append(el('div',{class:'tlk'}, el('span',{},el('i',{style:'background:#55555d'}),'크랭킹'), el('span',{},'세로선: 스타터 · 착화 · 운전'), el('span',{},`가로: 녹음 시각(초)`)));
+    if (startAudioOk){
+      const pick = el('div',{class:'seg c2',style:'margin-top:10px'},
+        el('button',{'data-v':'starter',class: startPick==='starter'?'sel':'',text:'스타터 위치 고치기'}), el('button',{'data-v':'ign',class: startPick==='ign'?'sel':'',text:'착화 위치 고치기'}));
+      pick.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; startPick = startPick===b.dataset.v ? null : b.dataset.v;
+        Array.from(pick.querySelectorAll('button')).forEach(x => x.classList.toggle('sel', x.dataset.v===startPick)); hint.textContent = startPick ? '그림에서 '+(startPick==='starter'?'스타터가 연결된':'첫 착화가 일어난')+' 곳을 누르세요.' : hintTxt; });
+      const hintTxt = A.manual ? '작업자가 위치를 고친 결과입니다. 아래 "고친 위치 지우고 다시 분석"으로 되돌릴 수 있습니다.' : '앱이 찾은 위치가 틀리면 버튼을 누른 뒤 그림에서 맞는 곳을 누르세요.';
+      const hint = el('p',{class:'hint',style:'margin-top:6px',text:hintTxt});
+      box.append(pick, hint);
+    }
+  } else box.append(el('p',{class:'hint',text:'소리 크기 그림이 없습니다 (이 기기에 사운드가 없거나 이전 방법으로 분석한 기록).'}));
+  return box;
 }
 /* 측정 종료 직후 화면의 "삭제" (v0.9.2): 잘못 측정한 녹음을 저장하지 않고 지운다 */
 async function discardMeasurement(id){
@@ -2839,7 +2972,8 @@ async function renderHistory(){
 /* ---------------- DETAIL ---------------- */
 let audioUrl = null;
 async function openDetail(id, focusEnv){   /* v0.9.12: focusEnv — 홈의 "마지막 측정 위치 입력"에서 열면 위치 칸으로 */
-  const r = await getRecord(id); if (!r) return;
+  let r = await getRecord(id); if (!r) return;
+  if (!r.seed && r.situation==='start'){ try{ r = await ensureStartCurrent(r); }catch(e){} }
   const a = r.seed ? null : await DB.get('audio', id);
   const body = $('#detailBody'); body.innerHTML='';
   if (audioUrl) URL.revokeObjectURL(audioUrl); audioUrl = null;
@@ -2864,9 +2998,12 @@ async function openDetail(id, focusEnv){   /* v0.9.12: focusEnv — 홈의 "마�
   }
   if (r.situation==='start'){
     const A = L.start || {};
-    body.append(el('div',{class:'cap',style:'margin-top:18px',text:'크랭킹 속도 · 평소 195~225 rpm'}),
-      el('div',{class:'stat'}, el('div',{}, el('span',{class:'v lg',text: A.crankRpm ? String(A.crankRpm) : '—'}), el('span',{class:'u',text:'rpm'})),
-        el('div',{class:'refs'}, el('div',{}, el('span',{text:'착화 '}), el('b',{text: A.ignS!=null ? '약 '+A.ignS+'초' : '없음'})), el('div',{}, el('span',{text:'크랭킹 '}), el('b',{text: A.crankDur!=null ? A.crankDur+'초' : '—'})))));
+    const ex = crankExpect(r.env && r.env.tempC);
+    body.append(el('div',{class:'cap',style:'margin-top:18px',text:'크랭킹 시간 · 스타터 연결 → 첫 착화'}),
+      el('div',{class:'stat'}, el('div',{}, el('span',{class:'v lg',text: A.ignS!=null ? String(A.ignS) : '—'}), el('span',{class:'u',text:'초'})),
+        el('div',{class:'refs'}, el('div',{}, el('span',{text:'크랭킹 속도 '}), el('b',{text: A.crankRpm ? A.crankRpm+' rpm' : '—'})),
+          ex!=null ? el('div',{}, el('span',{text:'이 기온 평소 '}), el('b',{text:'약 '+ex+' rpm'})) : null,
+          el('div',{}, el('span',{text:'연속 운전 '}), el('b',{text: A.runS!=null ? A.runS+'초' : '—'})))));
   } else body.append(el('div',{class:'cap',style:'margin-top:18px',text: L.workMedian ? '작업 rpm · 측정 중앙값' : L.idleMedian ? '공회전 rpm · 측정 중앙값' : 'rpm · 측정 중앙값'}));
   if (r.situation!=='start') body.append(el('div',{class:'stat'}, el('div',{}, el('span',{class:'v lg',text: (L.workMedian||L.idleMedian||(!r.situation && L.rpmMedian)) ? Math.round(L.workMedian||L.idleMedian||L.rpmMedian) : '—'}), el('span',{class:'u',text:'rpm'})),
     L.workMedian && L.idleMedian ? el('div',{class:'refs'}, el('div',{}, el('span',{text:'공회전 '}), el('b',{text:Math.round(L.idleMedian)}))) : null));
@@ -3055,7 +3192,8 @@ $('#fileImport').addEventListener('change', async e => {
       await DB.put(s, x.id, x);
     }
     for (const r of payload.records){
-      if (r && wavs.has(r.fileName) && !(await DB.get('audio', r.id))) await DB.put('audio', r.id, { blob:new Blob([wavs.get(r.fileName)],{type:'audio/wav'}), fileName:r.fileName });
+      if (r && wavs.has(r.fileName) && !(await DB.get('audio', r.id))){ await DB.put('audio', r.id, { blob:new Blob([wavs.get(r.fileName)],{type:'audio/wav'}), fileName:r.fileName });
+        const cur = await DB.get('records', r.id); if (cur && !cur.hasAudio){ cur.hasAudio = true; await DB.put('records', r.id, cur); } }
     }
     const nAfter = learnedRecs(await allRecords()).length;
     busy(false); toast(`합쳤습니다 · 학습한 측정 ${nBefore}회 → ${nAfter}회`, 4000); renderData();
